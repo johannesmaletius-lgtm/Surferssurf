@@ -1394,18 +1394,91 @@ let recordShown = false;
 let state = 'ready', runCoins = 0, startZ = 0, nextRowZ = -40, crashT = 0, shake = 0, hitStop = 0;
 const CR = { body: new THREE.Vector3(), vel: new THREE.Vector3(), rot: 0, board: new THREE.Vector3(), bvel: new THREE.Vector3(), brot: new THREE.Vector3() };
 const camState = { pos: new THREE.Vector3(0, 3, 7), look: new THREE.Vector3(), fov: 0 };
+
+// Nur Darstellung: Distanzziele, lesbare Aktionshinweise und Sturzfeedback.
+// Kein Eingriff in Streckengenerator, Kollision, Ökonomie oder Rekord-Wertung.
+const SURF_HINTS = {
+  rock: ['↔', 'Felsen', 'Wechsle früh auf eine freie Spur.'],
+  log: ['↑', 'Treibholz', 'Spring über das Holz oder wähle eine freie Spur.'],
+  turtle: ['↑', 'Schildkröte', 'Spring über sie hinweg oder weiche seitlich aus.'],
+  arch: ['↓', 'Felsbogen', 'Duck dich vor der Durchfahrt und bleib unten.'],
+  boat: ['↔', 'Motorboot', 'Wechsle früh auf eine freie Spur – das Boot kommt entgegen.'],
+  shark: ['↑', 'Hai', 'Spring über den Hai oder wähle die freie Spur.'],
+  buoy: ['↔', 'Boje', 'Wechsle vor der Boje auf die freie Spur.'],
+  jetty: ['↓', 'Steg', 'Duck dich rechtzeitig oder nutze eine freie Spur.'],
+};
+const fmtResult = n => Number(n).toLocaleString('de-DE');
+function nextDistanceGoal(distance, record) {
+  return Math.max(100, (Math.floor(Math.max(0, distance, record) / 100) + 1) * 100);
+}
+let currentRunGoal = 0;
+function updateRunGoal(distance) {
+  const target = nextDistanceGoal(distance, best);
+  if (target === currentRunGoal) return;
+  currentRunGoal = target;
+  $('runTarget').querySelector('b').textContent = fmtResult(target) + ' m';
+}
+function clearHazardHint() { $('hazardHint').hidden = true; }
+function updateHazardHint(distance) {
+  // Nur Einstiegshilfe in den ersten 200 m jedes Laufs; später bleibt die Strecke ungeblendet.
+  if (distance > 200 || state !== 'play' || pw.kite > 0 || pw.grace > 0) { clearHazardHint(); return; }
+  let candidate = null, nearest = Infinity;
+  for (const o of obstacles) {
+    if (o.hit || o.used || !SURF_HINTS[o.type]) continue;
+    if (Math.abs(o.x - P.lane * LANE_W) > o.w / 2 + 0.3) continue;
+    const ahead = P.z - o.z - o.d / 2;
+    const eta = ahead / (P.speed + (o.type === 'boat' ? 5 : 0));
+    if (eta < 0.16 || eta > 2.2 || eta >= nearest) continue;
+    nearest = eta; candidate = o;
+  }
+  if (!candidate) { clearHazardHint(); return; }
+  const [arrow, name] = SURF_HINTS[candidate.type];
+  const action = arrow === '↑' ? 'Springen oder ausweichen' : arrow === '↓' ? (candidate.type === 'arch' ? 'Ducken' : 'Ducken oder ausweichen') : 'Ausweichen';
+  const hint = $('hazardHint'), key = MAP + ':' + candidate.type;
+  if (hint.dataset.key !== key) {
+    hint.dataset.key = key;
+    $('hazardArrow').textContent = arrow;
+    $('hazardText').textContent = (candidate.type === 'arch' && MAP === 'canyon' ? 'Hängebrücke' : name) + ' · ' + action;
+  }
+  hint.hidden = false;
+}
+function renderRunResult(distance, previousBest, record) {
+  const theme = THEMES[themeId];
+  const world = MAP === 'canyon' ? 'Canyon' : 'Tropeninsel · ' + theme.name;
+  $('resultWorld').textContent = world + ' · 3D';
+  $('resultBadge').hidden = !(record && distance > 20);
+  $('overText').textContent = record && distance > 20 ? 'Starke Welle!' : 'Wipeout!';
+  $('resultDist').textContent = fmtResult(distance);
+  $('resultBest').textContent = fmtResult(best) + ' m';
+  $('resultCoins').textContent = '+' + fmtResult(runCoins);
+  $('resultBank').textContent = fmtResult(Shop.save.coins);
+  const [icon, cause, tip] = SURF_HINTS[lastCrash?.type] || ['↔', 'Nächster Versuch', 'Lies die Welle und plane die nächste Bewegung.'];
+  $('resultTipIcon').textContent = icon;
+  $('resultCause').textContent = (lastCrash?.type === 'arch' && MAP === 'canyon' ? 'Hängebrücke' : cause);
+  $('resultTip').textContent = tip;
+  const target = nextDistanceGoal(distance, best);
+  const chaseRecord = previousBest > 0 && previousBest >= distance;
+  $('resultTargetLabel').textContent = chaseRecord ? 'Nächster persönlicher Rekord' : 'Nächstes Streckenziel';
+  const displayTarget = chaseRecord ? previousBest + 1 : target;
+  $('resultTarget').textContent = fmtResult(displayTarget) + ' m';
+  $('resultMeter').setAttribute('aria-valuemax', String(displayTarget));
+  $('resultMeter').setAttribute('aria-valuenow', String(Math.min(distance, displayTarget)));
+  $('resultFill').style.width = (Math.min(1, distance / displayTarget) * 100) + '%';
+}
+
 function reset() {
   for (const o of obstacles) scene.remove(o.mesh, o.foam); obstacles.length = 0; coins.length = 0;
   for (const u of pickups) scene.remove(u.g); pickups.length = 0; pw.magnet = pw.shield = pw.kite = pw.grace = 0;
   Object.assign(P, { lane: 0, x: 0, fromX: 0, toX: 0, laneT: 1, y: 0, vy: 0, air: false, airT: 0, speed: 14, lean: 0, landT: 0, alive: true, trick: null, duck: 0, duckBuf: false, jumpBuf: 0, bump: 0 });
   kiteEndZ = null; runCoins = 0; runBanked = false; clearFlyers(); startZ = P.z; nextRowZ = P.z - 45; recordShown = false; $('coins').textContent = '0';
+  currentRunGoal = 0; updateRunGoal(0); clearHazardHint();
   surfer.root.rotation.set(0, 0, 0); surfer.root.position.set(0, 0, 0); board.rotation.set(0, 0, 0); board.position.set(0, 0, 0);
 }
 // eingesammelte Münzen aufs Konto (geteilt mit der 2D-Version)
 let runBanked = false;
 function bankCoins() { if (runBanked) return; runBanked = true; Shop.addCoins(runCoins); showBank(); }
-function showBank() { $('bank').textContent = Shop.save.coins.toLocaleString('de-DE'); }
-function pause() { if (state !== 'play') return; state = 'pause'; $('pause').hidden = false; }
+function showBank() { $('bank').textContent = Shop.save.coins.toLocaleString('de-DE'); $('resultBank').textContent = fmtResult(Shop.save.coins); }
+function pause() { if (state !== 'play') return; state = 'pause'; clearHazardHint(); $('pause').hidden = false; }
 function resume() { if (state !== 'pause') return; state = 'play'; $('pause').hidden = true; last = performance.now(); canvas.focus(); }
 function showBest() { $('best').textContent = best > 0 ? `Rekord: ${best} m` : ''; }
 function start() { const first = state === 'ready'; for (const k in PW) PW[k].dur = Shop.powerDur(k); reset(); state = 'play'; camBlendT = first ? 0 : 1; $('start').hidden = true; $('over').hidden = true; $('hud').hidden = false; canvas.focus(); Sound.init(); Sound.fx.start(); }
@@ -1494,7 +1567,7 @@ function collide() {
 }
 let lastCrash = null;
 function crash(o) {
-  lastCrash = o; P.alive = false; state = 'crash'; crashT = 0; shake = 0.9; hitStop = 0.12; Sound.fx.crash();
+  lastCrash = o; clearHazardHint(); P.alive = false; state = 'crash'; crashT = 0; shake = 0.9; hitStop = 0.12; Sound.fx.crash();
   CR.body.set(0, 0, 0); if (o.type === 'rock') CR.vel.set((Math.random() < 0.5 ? -1 : 1) * rand(1.5, 2.5), 5.5, 3.5); else CR.vel.set(rand(-1, 1), 5.5, -P.speed * 0.25); CR.rot = 0; CR.wet = false;
   CR.board.set(0, 0, 0); CR.bvel.set(rand(-2, 2), 7.5, -P.speed * 0.2); CR.brot.set(rand(-6, 6), rand(-4, 4), rand(8, 12));
   for (let i = 0; i < 60; i++) addPart(P.x + rand(-0.8, 0.8), P.y + rand(0, 1.2), P.z + rand(-0.6, 0.4), rand(-4, 4), rand(2, 7), rand(-6, 1), rand(0.6, 1.1), rand(0.1, 0.24), '#ffffff');
@@ -1534,6 +1607,7 @@ function update(dt) {
       collide();
       while (nextRowZ > P.z - SPAWN_AHEAD) { const extra = spawnRow(nextRowZ); nextRowZ -= rand(17, 25) * (1 + (P.speed - 14) / 40) + extra; }
       const dist = Math.floor(startZ - P.z); $('dist').textContent = dist + ' m';
+      updateRunGoal(dist); updateHazardHint(dist);
       if (!recordShown && best > 50 && dist > best) { recordShown = true; popup('Neuer Rekord!', '#b8ffb0'); Sound.fx.record(); }
     }
   } else {
@@ -1542,12 +1616,13 @@ function update(dt) {
     CR.bvel.y -= 18 * dt; CR.board.addScaledVector(CR.bvel, dt); if (CR.board.y + P.y < waveH(P.x + CR.board.x, P.z + CR.board.z) - P.y * 0) { CR.bvel.set(CR.bvel.x * 0.5, Math.abs(CR.bvel.y) * 0.25, CR.bvel.z * 0.5); CR.brot.multiplyScalar(0.6); }
     board.rotation.x += CR.brot.x * dt; board.rotation.y += CR.brot.y * dt; board.rotation.z += CR.brot.z * dt;
     if (crashT > 1.3 && $('over').hidden) {
-      const dist = Math.floor(startZ - P.z), rec = dist > best;
+      const dist = Math.floor(startZ - P.z), previousBest = best, rec = dist > best;
       if (rec) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) {} }
-      $('overText').textContent = rec && dist > 20 ? 'Neuer Rekord!' : pick(['Platsch!', 'Wipeout!', 'Autsch!']);
       bankCoins();
-      $('overStats').innerHTML = `${dist} m · Rekord ${best} m<br><b class="gain">+${runCoins} Münzen</b> · Konto <b>${Shop.save.coins.toLocaleString('de-DE')}</b>`;
+      renderRunResult(dist, previousBest, rec);
+      clearHazardHint();
       $('over').hidden = false; $('hud').hidden = true; showBest();
+      $('again').focus({ preventScroll: true });
     }
   }
   // Hindernisse treiben auf den Wellen, tauchen weit vorn sanft auf und verschwinden hinter der Kamera
@@ -1696,7 +1771,11 @@ addEventListener('keydown', e => {
   if (!$('shop').hidden) { if (k === 'escape') { Shop.closeShop(); e.preventDefault(); } return; }
   if ((k === 'escape' || k === 'p') && (state === 'play' || state === 'pause')) { state === 'play' ? pause() : resume(); e.preventDefault(); return; }
   if (state === 'pause') { if (k === ' ' || k === 'enter') { resume(); e.preventDefault(); } return; }
-  if (state !== 'play' && (k === ' ' || k === 'enter') && (state === 'ready' || !$('over').hidden)) { start(); e.preventDefault(); return; }
+  if (state !== 'play' && (k === ' ' || k === 'enter') && (state === 'ready' || !$('over').hidden)) {
+    // Tastatur-Fokus auf einem Button/Link: dessen native Aktion auslösen, nicht blind neu starten.
+    if (e.target instanceof Element && e.target.closest('button, a')) return;
+    start(); e.preventDefault(); return;
+  }
   if (k === 'arrowleft' || k === 'a') moveLane(-1);
   else if (k === 'arrowright' || k === 'd') moveLane(1);
   else if (k === 'arrowup' || k === 'w' || k === ' ') jump();
@@ -1743,7 +1822,14 @@ showBank();
 applyTheme(themeId);
 $('pauseBtn').addEventListener('click', e => { e.stopPropagation(); pause(); });
 $('resume').addEventListener('click', resume);
-$('quit').addEventListener('click', () => { bankCoins(); $('pause').hidden = true; state = 'ready'; reset(); $('hud').hidden = true; $('start').hidden = false; camBlendT = 0; showBest(); });
+function returnToStart() {
+  bankCoins();
+  $('pause').hidden = true; $('over').hidden = true; state = 'ready';
+  reset(); $('hud').hidden = true; $('start').hidden = false; camBlendT = 0;
+  showBest(); $('go').focus({ preventScroll: true });
+}
+$('quit').addEventListener('click', returnToStart);
+$('overMenu').addEventListener('click', returnToStart);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 showBest();
 const sndBtn = $('snd'), syncSnd = () => { sndBtn.className = 'snd ' + (Sound.isOn() ? 'on' : 'off'); };

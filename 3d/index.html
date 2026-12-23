@@ -106,6 +106,35 @@ a.link{color:#bff4ff;font-weight:600}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translateX(-50%);z-index:60;font:600 16px/1.2 var(--ui);background:var(--ink);color:#fff;padding:.7em 1.1em;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.35);animation:toast 2.2s forwards;pointer-events:none;text-align:center;max-width:calc(100vw - 32px)}
 @keyframes toast{0%{opacity:0;transform:translate(-50%,12px)}10%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
 @media (max-width:420px){.card.wide{grid-column:auto}.shop-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+
+/* Ergebnis: die echte Wasser-Szene bleibt hinter dem kompakten, lesbaren Panel sichtbar. */
+.result-screen{padding:max(64px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));overflow-y:auto;justify-content:safe center;background:linear-gradient(180deg,rgba(8,28,52,.16),rgba(4,22,44,.68))}
+.result-panel{width:min(440px,100%);flex:none;background:linear-gradient(155deg,#173e5a,#0d263e 70%);border:2px solid #71b9d1;border-radius:26px;padding:clamp(16px,3vmin,26px);box-shadow:0 12px 0 rgba(5,20,36,.48),0 25px 65px #06192fb8;position:relative;overflow:hidden;text-align:left;isolation:isolate;animation:resultRise .32s cubic-bezier(.2,.8,.2,1) both}
+.result-panel::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 86% 0%,#6fd9e33b 0,transparent 58%);}
+@keyframes resultRise{from{opacity:0;transform:translateY(14px) scale(.98)}}
+.result-head{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#b9e8f4;font:600 12px/1.35 var(--ui);letter-spacing:.07em;text-transform:uppercase}
+.result-badge{border-radius:999px;background:#ffe066;color:#183748;padding:6px 10px;letter-spacing:0;font-weight:700;white-space:nowrap}
+.result-panel h2{margin:8px 0 2px;color:#fff4d9;font:400 clamp(29px,6vmin,44px)/1 var(--display);text-shadow:0 3px 0 #081f33}
+.result-distance{display:flex;align-items:baseline;gap:7px;margin:6px 0 13px;color:#fff;line-height:1}.result-distance strong{font:400 clamp(46px,10vmin,70px)/.95 var(--display);letter-spacing:.02em}.result-distance span{font:600 22px/1 var(--ui);color:#92dcf0}
+.result-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 14px}
+.result-stat{min-width:0;background:#ffffff0b;border:1px solid #ffffff22;border-radius:12px;padding:9px 8px;display:grid;gap:4px}
+.result-stat dt{font:500 11px/1.2 var(--ui);color:#b9dce6}.result-stat dd{margin:0;font:700 clamp(15px,3vmin,20px)/1.1 var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.result-stat:last-child dd{color:#ffe28c}
+.result-tip{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:14px;background:#0a2337;border:1px solid #72c4de38;margin:0 0 12px;color:#fff}
+.result-tip-icon{flex:0 0 30px;width:30px;height:30px;border-radius:9px;background:#9ddbea;color:#143548;display:grid;place-items:center;font:700 19px/1 system-ui}
+.result-tip b{display:block;color:#a6e5f4;font:700 13px/1.3 var(--ui)}.result-tip p{font:500 13px/1.35 var(--ui);color:#e4f3f5;text-shadow:none;margin-top:3px}
+.result-target{display:flex;justify-content:space-between;gap:8px;font:600 12px/1.3 var(--ui);color:#c3edf6;margin:0 0 5px}
+.result-meter{height:8px;overflow:hidden;background:#081e32;border-radius:10px;margin-bottom:16px;box-shadow:inset 0 1px 3px #0005}.result-meter span{display:block;height:100%;border-radius:10px;background:linear-gradient(90deg,#57c2e9,#8ce6d0);transform-origin:left center;animation:resultMeter .55s .12s both}
+@keyframes resultMeter{from{transform:scaleX(0)}}
+.result-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.result-actions .btn{width:100%;min-height:44px;font-size:clamp(17px,3.8vmin,23px);padding:10px 7px;border-width:3px;border-radius:13px}.result-actions #again{grid-column:span 2;font-size:clamp(24px,5vmin,32px);min-height:52px}
+.result-actions .btn:focus-visible,.wbtn:focus-visible,.mode-switch a:focus-visible{outline:3px solid #fff4ba;outline-offset:3px}
+.result-version{display:block;text-align:center;margin:15px auto 0;font:500 13px/1.3 var(--ui);color:#abdce6}
+.run-target{font:600 11px/1.2 var(--ui);background:#0d2a4ad9;border:1px solid #ffffff30;color:#d9f3ff;border-radius:12px;padding:6px 10px;max-width:145px}.run-target b{display:block;font:700 13px/1.2 var(--ui);margin-top:3px;color:#ffe5a0}
+.start-guide{display:flex;gap:6px;max-width:100%;flex-wrap:wrap;justify-content:center}.guide-chip{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:12px;border:1px solid #ffffff40;background:#082c43ad;color:#e8f9ff;font:600 12px/1.2 var(--ui);box-shadow:0 2px 6px #0002}.guide-chip b{color:#ffe28c;font:700 19px/1 system-ui}
+.hazard-hint{position:fixed;left:50%;bottom:max(24px,calc(env(safe-area-inset-bottom) + 10px));transform:translateX(-50%);z-index:3;pointer-events:none;background:#0a2b41e8;border:1px solid #9de3fc;color:#fff7d9;border-radius:14px;padding:8px 14px;font:700 14px/1.2 var(--ui);box-shadow:0 4px 14px #0005;white-space:nowrap}
+.hazard-hint b{font:700 22px/1 system-ui;color:#ffe066;vertical-align:-2px;margin-right:8px}
+@media(max-height:520px){.result-screen{padding:10px 58px;align-items:center}.result-panel{padding:12px 16px}.result-panel h2{margin:4px 0;font-size:25px}.result-distance{margin:4px 0 8px}.result-distance strong{font-size:38px}.result-stats{margin-bottom:8px}.result-tip{padding:7px 10px;margin-bottom:8px}.result-meter{margin-bottom:10px}.result-actions .btn{min-height:44px;font-size:16px}.result-actions #again{min-height:44px;font-size:22px}.result-version{margin-top:9px}}
+@media(max-width:360px){.result-stat{padding:8px 5px}.result-stat dd{font-size:14px}.result-head{font-size:10px}.result-badge{padding:5px 7px}.guide-chip{padding:5px 6px;font-size:11px}}
+@media(prefers-reduced-motion:reduce){.result-panel,.result-meter span{animation:none}}
 </style>
 </head>
 <body>
@@ -116,23 +145,36 @@ a.link{color:#bff4ff;font-weight:600}
   <div class="pill" id="coinPill"><span class="coin"></span><span id="coins">0</span></div>
   <div class="pill"><span id="dist">0 m</span></div>
   <button class="pbtn" id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
+  <div class="run-target" id="runTarget" aria-label="Nächstes Streckenziel">Nächstes Ziel<b>100 m</b></div>
+  <div id="hazardHint" class="hazard-hint" hidden><b id="hazardArrow"></b><span id="hazardText"></span></div>
 </div>
 <div class="screen" id="start">
   <h1>Surfers Surf<small>3D</small></h1>
   <div class="mode-switch" role="group" aria-label="Version wählen"><a href="../" class="to2d">2D<small>Klassisch</small></a><span class="on" aria-current="true">3D<small>Neu</small></span></div>
-  <p>Weich Felsen, Booten und Haien aus, spring über Treibholz, duck dich unter Stegen durch und flieg über Schanzen.</p>
+  <p>Fang die nächste Welle. Weich aus, sammle Münzen und knack deinen Rekord.</p>
+  <div class="start-guide" aria-label="Hindernisse und Steuerung"><span class="guide-chip"><b aria-hidden="true">↔</b>Felsen · Ausweichen</span><span class="guide-chip"><b aria-hidden="true">↑</b>Treibholz · Springen</span><span class="guide-chip"><b aria-hidden="true">↓</b>Stege · Ducken</span></div>
   <div class="worlds"><button class="wbtn" data-w="mittag">☀️ Mittag<span class="pr"></span></button><button class="wbtn" data-w="abend">🌅 Abend<span class="pr"></span></button><button class="wbtn" data-w="canyon">🏜️ Canyon<span class="pr"></span></button></div>
   <button class="btn" id="go">Los!</button>
   <div class="menu-row"><button class="btn sea" id="shopBtn">🛒 Shop</button><div class="pill bankpill"><span class="coin"></span><span id="bank">0</span></div></div>
   <p class="best" id="best"></p>
   <p class="hint">Pfeiltasten / WASD · Leertaste springt · auf dem Handy wischen</p>
 </div>
-<div class="screen" id="over" hidden>
-  <div class="big" id="overText">Platsch!</div>
-  <p id="overStats"></p>
-  <button class="btn" id="again">Nochmal</button>
-  <button class="btn sea" id="overShop">🛒 Shop</button>
-  <p class="hint"><a class="link to2d" href="../">Zur 2D-Version</a></p>
+<div class="screen result-screen" id="over" hidden aria-labelledby="overText">
+  <article class="result-panel">
+    <div class="result-head"><span id="resultWorld">Tropeninsel · 3D</span><span id="resultBadge" class="result-badge" hidden>Neuer Rekord</span></div>
+    <h2 id="overText">Wipeout!</h2>
+    <div class="result-distance"><strong id="resultDist">0</strong><span>m</span></div>
+    <dl class="result-stats">
+      <div class="result-stat"><dt>Rekord</dt><dd id="resultBest">0 m</dd></div>
+      <div class="result-stat"><dt>Gesammelt</dt><dd id="resultCoins">+0</dd></div>
+      <div class="result-stat"><dt>Konto</dt><dd id="resultBank">0</dd></div>
+    </dl>
+    <div class="result-tip"><span class="result-tip-icon" id="resultTipIcon" aria-hidden="true">↔</span><div><b id="resultCause">Nächster Versuch</b><p id="resultTip">Lies die Welle und plane die nächste Bewegung.</p></div></div>
+    <div class="result-target"><span id="resultTargetLabel">Nächstes Streckenziel</span><strong id="resultTarget">100 m</strong></div>
+    <div class="result-meter" id="resultMeter" role="progressbar" aria-label="Fortschritt zum nächsten Streckenziel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="resultFill" style="width:0%"></span></div>
+    <div class="result-actions"><button class="btn" id="again">Nochmal!</button><button class="btn sea" id="overMenu">Zum Start</button><button class="btn sea" id="overShop">Shop</button></div>
+    <a class="result-version to2d" href="../">Zur 2D-Version</a>
+  </article>
 </div>
 <div class="screen shop-screen" id="shop" hidden>
   <div class="shop-panel" role="dialog" aria-label="Shop">
