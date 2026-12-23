@@ -27,8 +27,12 @@ https://johannesmaletius-lgtm.github.io/Surferssurf/3d/
   (Knie/Ellbogen knicken nicht ein, Haare, Hosensaum, Lider)
 - `3d/tools/build-surfer.mjs` – baut das Modell aus weichen Grundformen (einmalig `npm i meshoptimizer` in `3d/tools`,
   dann `node build-surfer.mjs`; `STEP=0.008` für eine schnelle Vorschau, `TRIS=…` für mehr/weniger Dreiecke)
-- `3d/shop.js` – Shop mit Brettern (alle 9 aus 2D als Deck-Bemalung), Welten (Canyon für 800 Münzen) und Power-Up-Stufen.
-  Der Spielstand wird mit der 2D-Version geteilt: Münzen, Bretter, Welten und Stufen gelten in beiden Versionen.
+- `3d/shop.js` – Shop mit Brettern (alle 9 aus 2D als Deck-Bemalung), Welten und Power-Up-Stufen. Canyon wie in 2D:
+  Expedition für 800 Münzen, dann drei Aufgaben in der Tropeninsel; der Fortschritt gilt in beiden Versionen
+- `3d/track.js` – Streckenregeln ohne Grafik: Tempo, Maße, Muster und Abstände, Tagesstrecke. Gleicher Startwert ergibt
+  dieselbe Strecke. Bei geänderten Mustern `TRACK_VERSION` erhöhen
+- `spielstand.js` – gemeinsamer Spielstand für 2D und 3D: prüft kaputte Werte und führt Münzen und Käufe aus beiden
+  Versionen und mehreren Tabs zusammen
 - `3d/sound.js` – Ton per WebAudio (Meer, Wind, Musik, Effekte), aus dem 2D-Spiel übernommen
 - `3d/vendor/three.min.js` – Three.js samt Zusatzmodulen in einer Datei, Lizenz in `3d/vendor/LICENSE-three.txt`
 - `3d/tools/vendor-entry.js` – so wird die Vendor-Datei neu gebaut (Anleitung steht oben in der Datei)
@@ -40,6 +44,10 @@ entgegenkommende Motorboote, pendelnde Haie (springen) und Sprungschanzen mit M�
 Welten (Auswahl im Startbildschirm): Tropeninsel am Mittag und am Abend, dazu der **Canyon** – rote Felswände mit
 Gesteinsschichten, Wasserfälle, wackelige Hängebrücken (ducken!) und Tafelberge; im Fluss Treibholz statt Schildkröten.
 Power-ups: Magnet, Schutzblase, Drachen.
+Einstieg: Der erste Lauf übt nacheinander Ausweichen, Springen, Ducken und Schanze (später über „Einstieg nochmal üben“).
+Tricks: in der Luft noch einmal springen. Wer zu spät dran ist, verliert die Serie; jeder dritte saubere Trick bringt 5 Münzen.
+Tagesstrecke: jeden Tag eine feste Strecke mit gleicher Ausrüstung für alle. „Freunde herausfordern“ teilt einen Link
+(`3d/?strecke=2026-12-23&v=1&ziel=500`), der genau diese Strecke mit dem eigenen Ergebnis als Ziel öffnet.
 Münzen: geprägte Goldtaler mit Glanzstreif; eingesammelt hüpfen sie über den Kopf, blitzen auf und fliegen in den Zähler.
 Ein Wisch wechselt genau eine Spur (zurückwischen geht ohne Absetzen).
 
@@ -50,8 +58,15 @@ zusammengefasst, Shader werden beim Laden vorbereitet. `?q=0`, `?q=1` oder `?q=2
 Lokal testen: im Projektordner `python3 -m http.server` starten und `http://localhost:8000/3d/` öffnen
 (Module laden nicht über `file://`).
 
-## Test-Schalter (2D-Spiel)
+## Tests
+
+- `node --test tests/*.mjs` – Spielstand und Strecken: sucht für 150 Startwerte je Karte einen Weg mit Zeitpuffer (`SEEDS=1000` für mehr)
+- `NODE_PATH="$(npm root -g)" node tests/browser.cjs [bildordner]` – spielt 2D und 3D im Browser (Rechner, Handy hoch und quer), braucht Playwright
+
+## Test-Schalter
+
+- `?test` – Testmodus in 2D und 3D mit eigenem Spielstand; nur hier gibt es in den 2D-Einstellungen +1.000 und +10.000 Münzen
 
 - `?nofx` – WebGL-Nachbearbeitung aus
 - `?fx` – Nachbearbeitung erzwingen, auch bei Software-Grafik
-- `?nosave` – Spielstand wird nicht gespeichert
+- `?nosave` – (2D und 3D) Spielstand wird nicht gespeichert
