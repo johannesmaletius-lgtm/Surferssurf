@@ -11,7 +11,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <script>
 // Web-App: zuletzt gewählte Version (2D/3D) wieder öffnen; "?2d" erzwingt die 2D-Version
-try { if (!/[?&]2d\b/.test(location.search) && localStorage.getItem('surfersSurf.mode') === '3d') location.replace('3d/' + location.hash); } catch (e) {}
+try { if (!/[?&]2d\b/.test(location.search) && localStorage.getItem('surfersSurf.mode') === '3d') location.replace('3d/' + location.search + location.hash); } catch (e) {}
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -141,6 +141,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 }
 
 .menu-world{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+/* Handy quer: Knöpfe neben statt unter den Titel, sonst liegen sie außerhalb des Bildes */
+@media (orientation:landscape) and (max-height:520px){.menu{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.menu .menu-actions{grid-column:2;grid-row:1/-1;align-self:center;justify-self:end;align-items:center;gap:10px}}
 .world-pill{cursor:pointer;color:#fff;font-size:clamp(15px,2.2vmax,20px);padding:.45em .9em .45em .8em;min-width:0}
 .world-pill b{font-weight:700}
 .world-pill .lbl{font-weight:500;opacity:.8}
@@ -295,7 +297,7 @@ kbd{display:inline-block;min-width:1.8em;text-align:center;font:700 13px/1 var(-
     <button class="pause-btn" id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
     <div class="pill" id="distPill"><svg class="ico" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="#1673b8" stroke="#fff" stroke-width="2.6"/><path d="M7 27C9 17 17 10 26 12c6 1.4 7.6 8.2 3.2 10.4-3 1.5-6-.6-4.8-3.6-4.2 1.6-4 8.2 2.4 8.9 3.2.3 5.8-1 7.4-3.1-.6 5.2-5.6 8.6-12.2 8.6H9.5C8 33.2 7 30.4 7 27z" fill="#fff"/></svg><span id="hudDist">0 m</span></div>
   </div>
-  <div id="danger" class="danger" hidden>Vorsicht – noch ein Rempler!</div>
+  <div id="danger" class="danger" hidden>Vorsicht, noch ein Rempler!</div>
   <div id="hint" class="hint" hidden></div>
   <div id="worldTitle" class="world-title" hidden></div>
   <div id="turboOffer" class="turbo-offer" hidden><button class="btn btn-coral" id="turboBtn">Turbo-Start nutzen <span id="turboCount"></span></button></div>
@@ -346,7 +348,7 @@ kbd{display:inline-block;min-width:1.8em;text-align:center;font:700 13px/1 var(-
 <div id="shop" class="screen overlay" hidden>
   <div class="panel shop-panel" role="dialog" aria-label="Shop">
     <div class="shop-head">
-      <button class="btn btn-sea btn-small" id="shopBack">← Zurück</button>
+      <button class="btn btn-sea btn-small" id="shopBack">Zurück</button>
       <h2>Shop</h2>
       <div class="pill"><img class="ico coin-src" alt="Münzen"><span id="shopCoins">0</span></div>
     </div>
@@ -386,7 +388,7 @@ kbd{display:inline-block;min-width:1.8em;text-align:center;font:700 13px/1 var(-
       <button class="toggle" id="sMusic" aria-pressed="true">Musik <b>An</b></button>
       <button class="toggle" id="sSfx" aria-pressed="true">Soundeffekte <b>An</b></button>
       <button class="toggle" id="sQuality" aria-pressed="true">Grafik <b>Auto</b></button>
-      <div class="toggle" style="flex-wrap:wrap">Entwickler: Münzen <span style="display:flex;gap:6px"><button class="btn btn-gold btn-small" id="devCoins1">+1.000</button><button class="btn btn-gold btn-small" id="devCoins10">+10.000</button></span></div>
+      <div class="toggle" id="devRow" hidden>Testmünzen <span style="display:flex;gap:6px"><button class="btn btn-gold btn-small" id="devCoins1">+1.000</button><button class="btn btn-gold btn-small" id="devCoins10">+10.000</button></span></div>
       <button class="btn btn-coral btn-small" id="resetBtn">Fortschritt zurücksetzen</button>
       <button class="btn btn-sea" id="settingsBack">Fertig</button>
     </div>
@@ -399,9 +401,9 @@ kbd{display:inline-block;min-width:1.8em;text-align:center;font:700 13px/1 var(-
     <h2>So surfst du</h2>
     <div class="help-keys">
       <span class="h"></span><span class="h">Tastatur</span><span class="h">Handy</span>
-      <b>Ausweichen</b><span><kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd></span><span>links / rechts wischen</span>
-      <b>Springen</b><span><kbd>↑</kbd> <kbd>W</kbd> <kbd>Leer</kbd></span><span>nach oben wischen</span>
-      <b>Abtauchen</b><span><kbd>↓</kbd> <kbd>S</kbd></span><span>nach unten wischen</span>
+      <b>Ausweichen</b><span><kbd>Links</kbd> <kbd>Rechts</kbd> / <kbd>A</kbd> <kbd>D</kbd></span><span>links / rechts wischen</span>
+      <b>Springen</b><span><kbd>Hoch</kbd> <kbd>W</kbd> <kbd>Leer</kbd></span><span>nach oben wischen</span>
+      <b>Abtauchen</b><span><kbd>Runter</kbd> <kbd>S</kbd></span><span>nach unten wischen</span>
       <b>Pause</b><span><kbd>Esc</kbd> <kbd>P</kbd></span><span>Pause-Knopf</span>
     </div>
     <div class="section-label">Was dir entgegenkommt</div>
@@ -455,6 +457,7 @@ kbd{display:inline-block;min-width:1.8em;text-align:center;font:700 13px/1 var(-
   </div>
 </div>
 
+<script src="spielstand.js"></script>
 <script>
 (() => {
 'use strict';
@@ -481,41 +484,9 @@ const INK = '#16202c';
 /* =========================================================================
    Spielstand (localStorage, alles in try/catch)
    ========================================================================= */
-const SAVE_KEY = 'surfersSurf.web.v1';
-const DEFAULT_SAVE = {
-  coins: 0, best: 0, runs: 0,
-  board: 'classic', boards: ['classic'],
-  surfer: 'kai', surfers: ['kai'],
-  up: { magnet: 1, shield: 1, kite: 1, double: 1 },
-  items: { ring: 0, turbo: 0 },
-  music: true, sfx: true, quality: 'auto', autoLevel: -1, qv: 2,
-  tut: false, tipWave: false,
-  world: 'tropen', worlds: ['tropen'], permits: [], chal: {},
-};
-function loadSave() {
-  const s = JSON.parse(JSON.stringify(DEFAULT_SAVE));
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) {
-      const d = JSON.parse(raw);
-      for (const k in s) {
-        if (d[k] === undefined) continue;
-        if (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k])) Object.assign(s[k], d[k]);
-        else s[k] = d[k];
-      }
-    }
-  } catch (e) { /* kein Speicher verfügbar – Spiel läuft trotzdem */ }
-  // alte Stände: früher war "Hoch" fest eingestellt – jetzt entscheidet das Spiel selbst
-  if (s.qv !== 2) { if (s.quality === 'high') s.quality = 'auto'; s.qv = 2; }
-  if (!['auto', 'high', 'mid', 'low'].includes(s.quality)) s.quality = 'auto';
-  if (!s.worlds.includes('tropen')) s.worlds.unshift('tropen');
-  if (!s.worlds.includes(s.world)) s.world = 'tropen';
-  return s;
-}
-let save = loadSave();
-// ?nosave in der Adresse: Testmodus, der den echten Spielstand nie überschreibt
-const NOSAVE = /[?&]nosave/.test(location.search);
-function persist() { if (NOSAVE) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+// Laden, Prüfen und Zusammenführen mit der 3D-Version: siehe spielstand.js (auch ?nosave und ?test)
+const { KEY: SAVE_KEY } = SurfSave, store = SurfSave.open(), save = store.save;
+const persist = store.persist;
 
 /* =========================================================================
    Sound: alles per WebAudio synthetisiert (keine Dateien)
@@ -2331,11 +2302,11 @@ const BOARDS = [
   { id: 'sunset', name: 'Sonnenuntergang', price: 300, desc: 'Warme Streifen für den Abendsurf.', base: ['#ffc463', '#ff5e62'], rail: '#b8433a', bottom: '#ff8a5b', accent: '#fff1c1', design: 'stripes', trail: '#ffd6a5' },
   { id: 'shark', name: 'Hai-Zahn', price: 700, desc: 'Beißt sich durch jede Welle.', base: ['#c3d2de', '#7f96aa'], rail: '#56697b', bottom: '#eef3f7', accent: '#ffffff', design: 'shark', trail: '#e3f6ff' },
   { id: 'tiki', name: 'Tiki-Holz', price: 1200, desc: 'Handgeschnitzt, mit Maske und Maserung.', base: ['#d9a263', '#9a6333'], rail: '#6b4020', bottom: '#b77a42', accent: '#e8442e', design: 'tiki', trail: '#ffe0b8' },
-  { id: 'metal', name: 'Metallbrett', price: 1800, desc: 'Gebürsteter Stahl mit Nieten. Hält Lava stand – Pflicht auf der Vulkaninsel.', base: ['#f1f5f8', '#8f9ba6'], rail: '#56616b', bottom: '#b7c1ca', accent: '#3d4852', design: 'metal', trail: '#e6eef4' },
+  { id: 'metal', name: 'Metallbrett', price: 1800, desc: 'Gebürsteter Stahl mit Nieten. Hält Lava stand, Pflicht auf der Vulkaninsel.', base: ['#f1f5f8', '#8f9ba6'], rail: '#56616b', bottom: '#b7c1ca', accent: '#3d4852', design: 'metal', trail: '#e6eef4' },
   { id: 'rainbow', name: 'Regenbogen', price: 2000, desc: 'Hinterlässt eine bunte Gischtspur.', base: ['#ffffff', '#ffffff'], rail: '#6a4bb8', bottom: '#ffffff', accent: '#ffffff', design: 'rainbow', trail: 'rainbow' },
   { id: 'sub', name: 'U-Boot-Board', price: 3000, desc: 'Bullaugen, Schraube, druckfest. Pflicht in der Unterwasserwelt.', base: ['#ffe066', '#f2a90f'], rail: '#b36b00', bottom: '#ffcf3a', accent: '#1d5c8c', design: 'sub', trail: '#bff0ff' },
   { id: 'lava', name: 'Obsidian', price: 3200, desc: 'Schwarzes Vulkanglas mit glühenden Adern.', base: ['#3a3a46', '#18181e'], rail: '#0e0e12', bottom: '#2a2a33', accent: '#ff7a1a', design: 'lava', trail: '#ff9a3c' },
-  { id: 'gold', name: 'Goldrausch', price: 5000, desc: 'Für echte Legenden. Glitzert – und hält Lava stand.', base: ['#fff0a0', '#e0a21e'], rail: '#9a6508', bottom: '#f2c14e', accent: '#fffbe0', design: 'gold', trail: '#ffe066' },
+  { id: 'gold', name: 'Goldrausch', price: 5000, desc: 'Für echte Legenden. Glitzert und hält Lava stand.', base: ['#fff0a0', '#e0a21e'], rail: '#9a6508', bottom: '#f2c14e', accent: '#fffbe0', design: 'gold', trail: '#ffe066' },
 ];
 const getBoard = id => BOARDS.find(b => b.id === id) || BOARDS[0];
 
@@ -2619,13 +2590,13 @@ const speedFor = d => 16 + 20 * (1 - Math.exp(-Math.max(0, d) / 2600));
 const POWERS = {
   magnet: { name: 'Münzmagnet', color: '#e63946', desc: 'Zieht Münzen aus allen Spuren zu dir.', dur: [8, 10, 12, 14.5, 17] },
   shield: { name: 'Schutzblase', color: '#2fb3ff', desc: 'Fängt einen Aufprall ab.', dur: [10, 13, 16, 19.5, 23] },
-  kite: { name: 'Kite-Flug', color: '#ffb627', desc: 'Hebt dich über alles hinweg – Münzen in der Luft.', dur: [6, 7.5, 9, 10.5, 12] },
+  kite: { name: 'Kite-Flug', color: '#ffb627', desc: 'Hebt dich über alles hinweg, mit Münzen in der Luft.', dur: [6, 7.5, 9, 10.5, 12] },
   double: { name: 'Doppelmünzen', color: '#ffd23f', desc: 'Jede Münze zählt doppelt.', dur: [10, 13, 16, 19.5, 23] },
 };
 const UP_COST = [250, 600, 1200, 2200];
 const ITEMS = {
   ring: { name: 'Rettungsring', price: 350, desc: 'Nach einem Wipeout einmal gratis weitersurfen.' },
-  turbo: { name: 'Turbo-Start', price: 300, desc: 'Startet den Lauf mit 400 m Vollgas – unverwundbar.' },
+  turbo: { name: 'Turbo-Start', price: 300, desc: 'Startet den Lauf mit 400 m Vollgas und ist unverwundbar.' },
 };
 
 const DEV = { god: false, slow: 1 };
@@ -3229,10 +3200,10 @@ function splashAt(x, z, n) {
 
 /* ---------- Tutorial & Tipps ---------- */
 const HINTS = {
-  lane: ['Ausweichen!', isTouch ? 'Wische nach links oder rechts' : 'Drück ← oder →'],
-  jump: ['Springen!', isTouch ? 'Wische nach oben' : 'Drück ↑ oder die Leertaste'],
-  duck: ['Ducken!', isTouch ? 'Wische nach unten' : 'Drück ↓'],
-  dive: ['Durchtauchen!', isTouch ? 'Große Welle – wische nach unten' : 'Große Welle – drück ↓'],
+  lane: ['Ausweichen!', isTouch ? 'Wische nach links oder rechts' : 'Drück Pfeil links oder rechts'],
+  jump: ['Springen!', isTouch ? 'Wische nach oben' : 'Drück Pfeil hoch oder die Leertaste'],
+  duck: ['Ducken!', isTouch ? 'Wische nach unten' : 'Drück Pfeil runter'],
+  dive: ['Durchtauchen!', isTouch ? 'Große Welle: wische nach unten' : 'Große Welle: drück Pfeil runter'],
 };
 let hintShown = '';
 function showHint(k) { if (hintShown === k) return; hintShown = k; UI.hint(HINTS[k]); }
@@ -3350,10 +3321,10 @@ const WAVE_PALS = {
   lava: { backS: '#5a1a10', backB: '#4a140c', faceS: ['#ffd36b', '#d94a14'], faceB: ['#ffb238', '#8a220e', '#c9401a', '#ff8a2a'], lip: '#ff7a1a', foam: '#fff0a0' },
 };
 const WORLDS = [
-  { id: 'tropen', name: 'Tropeninsel', price: 0, desc: 'Palmen, Felsen und Tiki-Türme – hier fängt alles an.',
+  { id: 'tropen', name: 'Tropeninsel', price: 0, desc: 'Palmen, Felsen und Tiki-Türme. Hier fängt alles an.',
     look: { sky: ['#2a8be0', '#6cc0ef', '#d6f2fb'], sun: [.12, .08, 'rgba(255,252,228,.7)'], birds: 'gull', flat: '#62c8df', haze: ['rgba(200,240,248,.96)', 'rgba(140,220,238,.5)', 'rgba(90,200,230,0)'], glare: 'rgba(255,255,240,.55)', channel: '160,248,255', foam: '255,255,255', shore: ['#e6dcb8', '#f2d9a0', '#f7dc9c', 'rgba(190,150,85,.32)', 'rgba(160,240,250,.5)', 'rgba(255,255,255,.85)'], wave: 'sea' },
     mover: 'dolphin', deco: 'dolphin', bridge: 'rope', alias: {}, pats: {}, tier: 0, speed: 1 },
-  { id: 'canyon', name: 'Canyon', price: 800, desc: 'Rote Felswände, Wasserfälle und wackelige Hängebrücken.',
+  { id: 'canyon', name: 'Canyon', price: SurfSave.CANYON.price, desc: 'Rote Felswände, Wasserfälle und wackelige Hängebrücken.',
     look: { sky: ['#5b7fd0', '#f4b06a', '#ffe0a8'], sun: [.82, .2, 'rgba(255,236,170,.8)'], birds: 'gull', flat: '#6fcfd3', haze: ['rgba(255,226,190,.92)', 'rgba(230,200,170,.45)', 'rgba(200,180,160,0)'], glare: 'rgba(255,230,180,.6)', channel: '170,250,240', foam: '255,255,255', shore: ['#e2b48c', '#e9ae7c', '#eeb385', 'rgba(150,70,35,.3)', 'rgba(150,235,230,.45)', 'rgba(255,255,255,.8)'], wave: 'sea' },
     mover: null, deco: null, bridge: 'rope', alias: { turtle: 'log', dolphin: 'rockB' }, pats: { turtles: 0, dolphin: 0, bridge: 2.2 }, tier: 1, speed: 1.03 },
   { id: 'stadt', name: 'Stadt', price: 2000, desc: 'Bunte Häuser, Boote, Gondeln und Steinbrücken.',
@@ -3378,11 +3349,7 @@ const WS = {};
 
 /* ---------- Challenges: werden in der VORHERIGEN Welt erfüllt ---------- */
 const CHALLENGES = {
-  canyon: [
-    { k: 'dist', n: 800, t: 'Surfe 800 m in einem Lauf' },
-    { k: 'jump', types: ['turtle'], n: 12, t: 'Springe über 12 Schildkröten' },
-    { k: 'duck', types: ['waveB'], n: 4, t: 'Tauche durch 4 große Wellen' },
-  ],
+  canyon: SurfSave.CANYON.goals, // gemeinsam mit 3D
   stadt: [
     { k: 'dist', n: 1200, t: 'Surfe 1.200 m in einem Lauf' },
     { k: 'duck', types: ['bridge'], n: 6, t: 'Ducke dich unter 6 Hängebrücken' },
@@ -4946,8 +4913,8 @@ const UI = (() => {
   const anyOverlay = () => overlays.some(id => !$(id).hidden);
   const click = () => Sound.fx.click();
 
-  // Link zum Spiel: als Webseite die eigene Adresse, sonst (Artifact, lokale Datei) der veröffentlichte Link
-  const SHARE_URL = 'https://claude.ai/artifact/XwsSeomu5YNXZibpMvV6vu';
+  // Link zum Spiel: als Webseite die eigene Adresse, sonst (lokale Datei) der veröffentlichte Link
+  const SHARE_URL = 'https://johannesmaletius-lgtm.github.io/Surferssurf/';
   function shareLink() {
     try { if (window.top === window && /^https?:$/.test(location.protocol) && !/^(localhost|127\.)/.test(location.hostname)) return location.origin + location.pathname; } catch (e) {}
     return SHARE_URL;
@@ -5143,7 +5110,8 @@ const UI = (() => {
     if (save.coins < price) b.classList.add('poor');
     return b;
   }
-  function tryBuy(price, btn, onOk) {
+  function tryBuy(price, btn, onOk, owned = () => false) {
+    store.pull(); if (owned()) { renderShop(); return; } // in einem anderen Tab schon gekauft
     if (save.coins < price) { Sound.fx.nope(); btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); toast(`Dir fehlen noch ${(price - save.coins).toLocaleString('de-DE')} Münzen.`); return; }
     save.coins -= price; onOk(); persist(); Sound.fx.buy(); renderShop();
   }
@@ -5175,7 +5143,7 @@ const UI = (() => {
         c.appendChild(tag);
         const h = document.createElement('h3'); h.textContent = w.name; c.appendChild(h);
         const d = document.createElement('p'); d.textContent = w.desc; c.appendChild(d);
-        if (w.req) { const r = document.createElement('div'); r.className = 'req' + (gear ? ' ok' : ''); r.textContent = gear ? `${w.req.text} – hast du` : `${w.req.text} – findest du unter Bretter bzw. Surfer`; c.appendChild(r); }
+        if (w.req) { const r = document.createElement('div'); r.className = 'req' + (gear ? ' ok' : ''); r.textContent = gear ? `${w.req.text} (hast du)` : `${w.req.text}. Findest du unter Bretter oder Surfer`; c.appendChild(r); }
         let btn = document.createElement('button');
         if (unlocked) {
           if (active) { btn.className = 'btn btn-leaf'; btn.textContent = 'Hier surfst du'; btn.disabled = true; }
@@ -5188,7 +5156,7 @@ const UI = (() => {
           else { btn.className = 'btn btn-play'; btn.style.fontSize = '20px'; btn.textContent = 'Challenges surfen'; btn.onclick = () => { click(); $('shop').hidden = true; play(); }; }
         } else if (save.worlds.includes(prev.id)) {
           const where = document.createElement('p'); where.className = 'where'; where.textContent = `Kaufe die Expedition und erfülle danach 3 Challenges in der Welt ${prev.name}.`; c.appendChild(where);
-          btn = priceBtn(w.price, 'Expedition'); btn.onclick = () => tryBuy(w.price, btn, () => { save.permits.push(w.id); chalProgress(w.id); toast(`Expedition gebucht! Jetzt 3 Challenges in ${prev.name}.`); });
+          btn = priceBtn(w.price, 'Expedition'); btn.onclick = () => tryBuy(w.price, btn, () => { save.permits.push(w.id); chalProgress(w.id); toast(`Expedition gebucht! Jetzt 3 Challenges in ${prev.name}.`); }, () => save.permits.includes(w.id) || save.worlds.includes(w.id));
         } else { btn.className = 'btn btn-sea'; btn.textContent = `Erst ${prev.name} freischalten`; btn.disabled = true; }
         c.appendChild(btn);
         grid.appendChild(c);
@@ -5199,7 +5167,7 @@ const UI = (() => {
         let btn;
         if (eq) { btn = document.createElement('button'); btn.className = 'btn btn-leaf'; btn.textContent = 'Im Einsatz'; btn.disabled = true; }
         else if (owned) { btn = document.createElement('button'); btn.className = 'btn btn-sea'; btn.textContent = 'Auswählen'; btn.onclick = () => { click(); save.board = b.id; persist(); renderShop(); }; }
-        else { btn = priceBtn(b.price); btn.onclick = () => tryBuy(b.price, btn, () => { save.boards.push(b.id); save.board = b.id; toast(`${b.name} gehört jetzt dir!`); }); }
+        else { btn = priceBtn(b.price); btn.onclick = () => tryBuy(b.price, btn, () => { save.boards.push(b.id); save.board = b.id; toast(`${b.name} gehört jetzt dir!`); }, () => save.boards.includes(b.id)); }
         const cvs = mkCanvas(); drawBoardPreview(cvs, b, T);
         if (b.design === 'lava' || b.design === 'gold') previews.push(t => drawBoardPreview(cvs, b, t));
         grid.appendChild(card({ canvas: cvs, title: b.name, desc: b.desc, button: btn, equipped: eq, tag: eq ? 'Aktiv' : '' }));
@@ -5210,7 +5178,7 @@ const UI = (() => {
         let btn;
         if (eq) { btn = document.createElement('button'); btn.className = 'btn btn-leaf'; btn.textContent = 'Im Einsatz'; btn.disabled = true; }
         else if (owned) { btn = document.createElement('button'); btn.className = 'btn btn-sea'; btn.textContent = 'Auswählen'; btn.onclick = () => { click(); save.surfer = s.id; persist(); renderShop(); }; }
-        else { btn = priceBtn(s.price); btn.onclick = () => tryBuy(s.price, btn, () => { save.surfers.push(s.id); save.surfer = s.id; toast(`${s.name} surft jetzt für dich!`); }); }
+        else { btn = priceBtn(s.price); btn.onclick = () => tryBuy(s.price, btn, () => { save.surfers.push(s.id); save.surfer = s.id; toast(`${s.name} surft jetzt für dich!`); }, () => save.surfers.includes(s.id)); }
         const cvs = mkCanvas(); drawSurferPreview(cvs, s, T); previews.push(t => drawSurferPreview(cvs, s, t + s.price * .001));
         grid.appendChild(card({ canvas: cvs, title: s.name, desc: s.desc, button: btn, equipped: eq, tag: eq ? 'Aktiv' : '' }));
       }
@@ -5220,7 +5188,7 @@ const UI = (() => {
         let btn;
         if (lvl >= 5) { btn = document.createElement('button'); btn.className = 'btn btn-leaf'; btn.textContent = 'Maximal'; btn.disabled = true; }
         else { const price = UP_COST[lvl - 1]; btn = priceBtn(price, 'Stufe ' + (lvl + 1)); btn.onclick = () => tryBuy(price, btn, () => { save.up[k]++; toast(`${pw.name} hält jetzt ${pw.dur[save.up[k] - 1]} s.`); }); }
-        const next = lvl < 5 ? ` → ${pw.dur[lvl]} s` : '';
+        const next = lvl < 5 ? `, nächste Stufe ${pw.dur[lvl]} s` : '';
         grid.appendChild(card({ icon: ICON_URL[k], title: pw.name, desc: `${pw.desc} Dauer: ${dur} s${next}.`, pips: lvl, button: btn }));
       }
     } else {
@@ -5236,12 +5204,12 @@ const UI = (() => {
   function buildHelp() {
     const HI = helpIcons();
     const rows = [
-      [HI.rock, 'Großer Felsen', 'Zu hoch zum Springen – ausweichen.'],
+      [HI.rock, 'Großer Felsen', 'Zu hoch zum Springen, also ausweichen.'],
       [HI.turtle, 'Schildkröte, kleiner Felsen, Treibholz', 'Drüberspringen oder ausweichen.'],
-      [HI.waveS, 'Kleine Welle', 'Kommt dir entgegen – drüberspringen.'],
-      [HI.waveB, 'Große Welle', 'Mit ↓ durchtauchen oder ausweichen.'],
-      [HI.bridge, 'Hängebrücke', 'Mit ↓ ducken.'],
-      [HI.dolphin, 'Delfin', 'Springt in seiner Spur hin und her – ausweichen.'],
+      [HI.waveS, 'Kleine Welle', 'Kommt dir entgegen, also drüberspringen.'],
+      [HI.waveB, 'Große Welle', 'Durchtauchen oder ausweichen.'],
+      [HI.bridge, 'Hängebrücke', 'Drunter durchducken.'],
+      [HI.dolphin, 'Delfin', 'Springt in seiner Spur hin und her, also ausweichen.'],
     ];
     const fill = (id, list) => { const ul = $(id); ul.textContent = ''; for (const [src, t, d] of list) { const li = document.createElement('li'); const im = document.createElement('img'); im.src = src; im.alt = ''; const dv = document.createElement('div'); const b = document.createElement('b'); b.textContent = t; const sp = document.createElement('span'); sp.textContent = d; dv.append(b, sp); li.append(im, dv); ul.appendChild(li); } };
     fill('helpList', rows);
@@ -5287,12 +5255,13 @@ const UI = (() => {
       Q.cap30 = false;
       persist(); qualityChanged(); syncToggles(); click();
     });
-    const devCoins = n => { save.coins += n; persist(); menuStats(); Sound.fx.buy(); toast(`+${n.toLocaleString("de-DE")} Münzen`); };
+    $('devRow').hidden = !SurfSave.TEST; if (SurfSave.TEST) $('to3d').href += '?test';
+    const devCoins = n => { if (!SurfSave.TEST) return; save.coins += n; persist(); menuStats(); Sound.fx.buy(); toast(`+${n.toLocaleString("de-DE")} Münzen`); };
     on('devCoins1', () => devCoins(1000)); on('devCoins10', () => devCoins(10000));
     on('resetBtn', () => {
       if (resetArm <= 0) { resetArm = 3; $('resetBtn').textContent = 'Wirklich? Nochmal tippen'; return; }
       resetArm = 0; const keep = { music: save.music, sfx: save.sfx, quality: save.quality };
-      save = JSON.parse(JSON.stringify(DEFAULT_SAVE)); Object.assign(save, keep); persist();
+      store.reset(keep);
       $('resetBtn').textContent = 'Fortschritt zurücksetzen'; menuStats(); toast('Fortschritt zurückgesetzt.');
     });
     document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { click(); shopTab = b.dataset.tab; renderShop(); }));
@@ -5340,10 +5309,11 @@ addEventListener('pointercancel', () => { swipe = null; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'play') UI.pause(); persist(); } });
 addEventListener('resize', resize);
 addEventListener('pagehide', persist);
+addEventListener('pageshow', e => { if (e.persisted) { store.pull(); UI.refresh(); } });
 // Zweiter Tab hat gespeichert: dessen Stand übernehmen, damit keiner den anderen überschreibt
 addEventListener('storage', e => {
   if (e.key !== SAVE_KEY || !e.newValue) return;
-  save = loadSave();
+  store.pull();
   Sound.apply();
   UI.refresh();
 });

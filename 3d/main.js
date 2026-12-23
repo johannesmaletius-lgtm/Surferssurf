@@ -3,6 +3,8 @@ import * as THREE from './vendor/three.min.js';
 import * as Sound from './sound.js';
 import { loadSurfer } from './surfer.js';
 import * as Shop from './shop.js';
+import * as Track from './track.js';
+import { LANE_W, LANE_T, DUCK_T, JUMP_V, RAMP_V, FAST_FALL, gravAt, speedAt, OBS_TYPES } from './track.js';
 const { EffectComposer, RenderPass, UnrealBloomPass, OutputPass } = THREE;
 
 /* =========================================================================
@@ -21,7 +23,7 @@ const $ = id => document.getElementById(id);
 const TEST = /[?&]test\b/.test(location.search);
 const QUERY = new URLSearchParams(location.search);
 
-const LANE_W = 2.5, EDGE = 4.6;
+const EDGE = 4.6;
 let MAP = 'insel'; // aktuelle Karte: 'insel' (Mittag, Abend) oder 'canyon'
 const canvas = $('c');
 // Kantenglättung direkt im Bildschirmpuffer: auf Handys (Kachel-Grafik) fast kostenlos
@@ -551,17 +553,6 @@ function updateBuoys() {
 }
 
 // Hindernisse
-const OBS_TYPES = {
-  rock: { w: 2.1, d: 1.8, h: 2.6 },
-  log: { w: 2.3, d: 0.8, h: 0.6, jump: true },
-  turtle: { w: 1.8, d: 1.6, h: 0.6, jump: true },
-  arch: { w: 12, d: 1.4, h: 99, duck: true },
-  boat: { w: 1.9, d: 4.4, h: 1.8 },
-  shark: { w: 1.1, d: 1.2, h: 0.95, jump: true },
-  buoy: { w: 1.4, d: 1.4, h: 2.8 },
-  jetty: { w: 2.5, d: 0.6, h: 99, duck: true },
-  ramp: { w: 2.4, d: 4.0, h: 0, ramp: true },
-};
 const obstacles = [];
 const ROCKS = [0, 1, 2, 3].map(s => bakeOne(makeRockMesh(100 + s, 1.25, 1.8, 1.1, true)));
 const LOG = (() => { const g = new THREE.Group(); const body = withOutline(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 2.3, 12), toon('#8a5a32')), 0.03); body.rotation.z = Math.PI / 2; g.add(body);
@@ -733,7 +724,7 @@ function addObstacle(type, lane, z, opt = {}) {
   if (type === 'turtle') mesh.userData.fl = mesh.children.filter(c => c.type === 'Group').map((piv, i) => ({ piv, sx: i % 2 ? 1 : -1, big: i < 2 }));
   if (type === 'arch') lane = 0;
   mesh.rotation.y = type === 'rock' ? rand(TAU) : 0;
-  const o = { type, lane, x: lane * LANE_W, z, mesh, ...OBS_TYPES[type], hit: false, ph: rand(TAU), born: time, arm: o_arm, flag: o_flag, ...opt };
+  const o = { type, lane, x: lane * LANE_W, z, z0: z, mesh, ...OBS_TYPES[type], hit: false, ph: rand(TAU), born: time, arm: o_arm, flag: o_flag, ...opt }; // z0: Reihe, zu der es gehört
   if (type === 'shark') { o.cx = o.x; o.x = o.cx; }
   mesh.position.set(o.x, -2, z); mesh.scale.setScalar(0.01); scene.add(mesh); obstacles.push(o);
   if (type === 'arch') { o.foam = new THREE.Group(); if (MAP !== 'canyon') for (const sd of [-1, 1]) { const f2 = new THREE.Mesh(foamGeo, foamMat); f2.scale.set(3.4, 1, 3); f2.position.set(sd * 5.4, 0.05, 0); f2.renderOrder = 1; mesh.add(f2); } }
@@ -1037,18 +1028,18 @@ function activate(type) {
   for (let i = 0; i < 24; i++) { const a = rand(TAU); addPart(P.x + Math.cos(a) * 0.8, P.y + 1 + Math.sin(a) * 0.8, P.z, Math.cos(a) * 3, Math.sin(a) * 3, 0, rand(0.4, 0.7), rand(0.08, 0.15), PW[type].col, 2); }
 }
 // Drachenflug: sofort eine Münzspur in Flughöhe über die ganze Flugstrecke legen, Bodenmünzen darunter weg
-let kiteEndZ = null;
+let kiteEndZ = null, kiteRnd = Math.random;
 function kiteCoins() {
   const len = P.speed * (PW.kite.dur - 0.6); kiteEndZ = P.z - len;
   for (let i = coins.length - 1; i >= 0; i--) { const c = coins[i]; if (!c.taken && c.z < P.z && c.z > kiteEndZ - 6) coins.splice(i, 1); }
   let lane = P.lane, run = 0;
   for (let z = P.z - P.speed * 0.6; z > kiteEndZ + 4; z -= 2.4) {
-    if (++run > 6 && Math.random() < 0.35) { lane = clamp(lane + (Math.random() < 0.5 ? -1 : 1), -1, 1); run = 0; }
+    if (++run > 6 && kiteRnd() < 0.35) { lane = clamp(lane + (kiteRnd() < 0.5 ? -1 : 1), -1, 1); run = 0; }
     addCoin(lane * LANE_W, 6.3, z);
   }
 }
 function popShield(o) {
-  pw.shield = 0; pw.grace = 1.2; Sound.fx.pop(); shake = Math.max(shake, 0.3); popup('Blase geplatzt!', '#9fe6ff');
+  combo = 0; pw.shield = 0; pw.grace = 1.2; Sound.fx.pop(); shake = Math.max(shake, 0.3); popup('Blase geplatzt!', '#9fe6ff');
   for (let i = 0; i < 30; i++) { const a = rand(TAU), b = rand(-1, 1); addPart(P.x + Math.cos(a) * 1.2, P.y + 1 + b, P.z + Math.sin(a) * 1.2, Math.cos(a) * 4, b * 3 + 1, Math.sin(a) * 4, rand(0.4, 0.8), rand(0.08, 0.16), '#bff0ff', 3); }
   smashObstacle(o);
 }
@@ -1085,13 +1076,13 @@ function updatePowers(dt) {
 const popups = [];
 function popup(text, col) {
   const el = document.createElement('div'); el.className = 'pop'; el.textContent = text; el.style.color = col; document.body.appendChild(el);
-  popups.push({ el, t: 0, slot: popups.filter(u => u.t < 0.6).length });
+  popups.push({ el, half: el.offsetWidth / 2 + 10, t: 0, slot: popups.filter(u => u.t < 0.6).length });
 }
 function updatePopups(dt) {
   for (let i = popups.length - 1; i >= 0; i--) { const u = popups[i]; u.t += dt;
     if (u.t > 1.2) { u.el.remove(); popups.splice(i, 1); continue; }
     _v1.set(P.x, P.y + 2.7 + u.slot * 0.7 + u.t * 0.8, P.z).project(camera);
-    u.el.style.transform = `translate(${((_v1.x + 1) / 2 * innerWidth).toFixed(0)}px,${((1 - _v1.y) / 2 * innerHeight).toFixed(0)}px) translate(-50%,-50%) scale(${(1 + Math.max(0, 0.25 - u.t) * 2).toFixed(2)})`;
+    u.el.style.transform = `translate(${clamp((_v1.x + 1) / 2 * innerWidth, Math.min(u.half, innerWidth / 2), Math.max(innerWidth - u.half, innerWidth / 2)).toFixed(0)}px,${((1 - _v1.y) / 2 * innerHeight).toFixed(0)}px) translate(-50%,-50%) scale(${(1 + Math.max(0, 0.25 - u.t) * 2).toFixed(2)})`;
     u.el.style.opacity = String(Math.min(1, (1.2 - u.t) * 3)); }
 }
 
@@ -1359,8 +1350,10 @@ const THEMES = {
     hemi: ['#ffe2c4', '#8a4a2a', 1.1], sun: ['#ffe2b6', 2.4], fill: ['#ffc4a0', 0.85], spec: 0.8, bloom: 0.3, ground: '#7a3a20', fogFar: 470 },
 };
 const THEME_KEY = 'surfersSurf3d.world';
+// Tagesstrecke: { day, goal, stale } oder null (freie Fahrt). Ein Link ?strecke=… führt direkt dorthin
+let course = Track.parseDay(location.search);
 let themeId = 'mittag'; try { const t = localStorage.getItem(THEME_KEY); if (THEMES[t] && Shop.themeUnlocked(t)) themeId = t; } catch (e) {}
-function applyTheme(id) {
+function applyTheme(id, keep = true) {
   const T = THEMES[id] || THEMES.mittag; themeId = THEMES[id] ? id : 'mittag';
   // Karte wechseln: Inseln, Berge, Delfine und Segelboote gegen Canyon-Wände und Tafelberge tauschen
   MAP = T.map || 'insel'; const can = MAP === 'canyon';
@@ -1377,43 +1370,54 @@ function applyTheme(id) {
   bloomStrength = T.bloom; if (bloom) bloom.strength = T.bloom; envGround.color.set(T.ground);
   document.body.style.background = T.horizon;
   buildEnv();
-  try { localStorage.setItem(THEME_KEY, themeId); } catch (e) {}
+  if (keep) try { localStorage.setItem(THEME_KEY, themeId); } catch (e) {}
   syncWorldBtns();
 }
 function syncWorldBtns() {
-  document.querySelectorAll('.wbtn').forEach(b => { const lock = !Shop.themeUnlocked(b.dataset.w); b.classList.toggle('on', b.dataset.w === themeId); b.classList.toggle('lock', lock);
-    b.querySelector('.pr').textContent = lock ? `🔒 ${Shop.worldOf(b.dataset.w).price}` : ''; });
+  document.querySelectorAll('.wbtn[data-w]').forEach(b => { const lock = !Shop.themeUnlocked(b.dataset.w); b.classList.toggle('on', !course && b.dataset.w === themeId); b.classList.toggle('lock', lock); b.setAttribute('aria-pressed', String(!course && b.dataset.w === themeId));
+    b.querySelector('.pr').textContent = lock ? '🔒 ' + (Shop.expedition() ? Shop.expedition().done + '/3' : Shop.worldOf(b.dataset.w).price) : ''; });
+  $('dayBtn').classList.toggle('on', !!course); $('dayBtn').setAttribute('aria-pressed', String(!!course));
 }
 
 /* =========================================================================
    Spielablauf
    ========================================================================= */
-const BEST_KEY = 'surfersSurf3d.best';
-let best = 0; try { best = +localStorage.getItem(BEST_KEY) || 0; } catch (e) {}
+const SUF = SurfSave.TEST ? '.test' : '', BEST_KEY = 'surfersSurf3d.best' + SUF, DAY_KEY = 'surfersSurf3d.tage' + SUF, INTRO_KEY = 'surfersSurf3d.einstieg' + SUF;
+const readKey = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const writeKey = (k, v) => { if (!SurfSave.NOSAVE) try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const meters = v => typeof v === 'number' && v > 0 && v < 1e7 ? Math.floor(v) : 0;
+let best = meters(readKey(BEST_KEY));
+// Rekorde der Tagesstrecken, nur die letzten 30 Tage
+const dayBests = {}; for (const [k, v] of Object.entries(readKey(DAY_KEY) || {})) if (Track.isDay(k) && meters(v)) dayBests[k] = meters(v);
+const refBest = () => course ? dayBests[course.day] || 0 : best; // Rekord, der für diesen Lauf zählt
+let introDone = readKey(INTRO_KEY) === true, practice = false;
 let recordShown = false;
-let state = 'ready', runCoins = 0, startZ = 0, nextRowZ = -40, crashT = 0, shake = 0, hitStop = 0;
+let track = null, combo = 0;
+let state = 'ready', runCoins = 0, startZ = 0, crashT = 0, shake = 0, hitStop = 0;
 const CR = { body: new THREE.Vector3(), vel: new THREE.Vector3(), rot: 0, board: new THREE.Vector3(), bvel: new THREE.Vector3(), brot: new THREE.Vector3() };
 const camState = { pos: new THREE.Vector3(0, 3, 7), look: new THREE.Vector3(), fov: 0 };
 
 // Nur Darstellung: Distanzziele, lesbare Aktionshinweise und Sturzfeedback.
 // Kein Eingriff in Streckengenerator, Kollision, Ökonomie oder Rekord-Wertung.
 const SURF_HINTS = {
-  rock: ['↔', 'Felsen', 'Wechsle früh auf eine freie Spur.'],
-  log: ['↑', 'Treibholz', 'Spring über das Holz oder wähle eine freie Spur.'],
-  turtle: ['↑', 'Schildkröte', 'Spring über sie hinweg oder weiche seitlich aus.'],
-  arch: ['↓', 'Felsbogen', 'Duck dich vor der Durchfahrt und bleib unten.'],
-  boat: ['↔', 'Motorboot', 'Wechsle früh auf eine freie Spur – das Boot kommt entgegen.'],
-  shark: ['↑', 'Hai', 'Spring über den Hai oder wähle die freie Spur.'],
-  buoy: ['↔', 'Boje', 'Wechsle vor der Boje auf die freie Spur.'],
-  jetty: ['↓', 'Steg', 'Duck dich rechtzeitig oder nutze eine freie Spur.'],
+  rock: ['Ausweichen', 'Felsen', 'Wechsle früh auf eine freie Spur.'],
+  log: ['Springen', 'Treibholz', 'Spring über das Holz oder wähle eine freie Spur.'],
+  turtle: ['Springen', 'Schildkröte', 'Spring über sie hinweg oder weiche seitlich aus.'],
+  arch: ['Ducken', 'Felsbogen', 'Duck dich vor der Durchfahrt und bleib unten.'],
+  boat: ['Ausweichen', 'Motorboot', 'Das Boot kommt dir entgegen. Wechsle früh auf eine freie Spur.'],
+  shark: ['Springen', 'Hai', 'Spring über den Hai oder wähle die freie Spur.'],
+  buoy: ['Ausweichen', 'Boje', 'Wechsle vor der Boje auf die freie Spur.'],
+  jetty: ['Ducken', 'Steg', 'Duck dich rechtzeitig oder nutze eine freie Spur.'],
 };
+const TOUCH_HOW = { Ausweichen: 'zur Seite wischen', Springen: 'nach oben wischen', Ducken: 'nach unten wischen' };
+const KEY_HOW = { Ausweichen: 'Pfeil links oder rechts', Springen: 'Leertaste oder Pfeil hoch', Ducken: 'Pfeil runter' };
 const fmtResult = n => Number(n).toLocaleString('de-DE');
 function nextDistanceGoal(distance, record) {
   return Math.max(100, (Math.floor(Math.max(0, distance, record) / 100) + 1) * 100);
 }
 let currentRunGoal = 0;
 function updateRunGoal(distance) {
-  const target = nextDistanceGoal(distance, best);
+  const target = course && course.goal > distance ? course.goal : nextDistanceGoal(distance, refBest());
   if (target === currentRunGoal) return;
   currentRunGoal = target;
   $('runTarget').querySelector('b').textContent = fmtResult(target) + ' m';
@@ -1432,123 +1436,137 @@ function updateHazardHint(distance) {
     nearest = eta; candidate = o;
   }
   if (!candidate) { clearHazardHint(); return; }
-  const [arrow, name] = SURF_HINTS[candidate.type];
-  const action = arrow === '↑' ? 'Springen oder ausweichen' : arrow === '↓' ? (candidate.type === 'arch' ? 'Ducken' : 'Ducken oder ausweichen') : 'Ausweichen';
-  const hint = $('hazardHint'), key = MAP + ':' + candidate.type;
+  const [action, what] = SURF_HINTS[candidate.type], hint = $('hazardHint'), key = MAP + ':' + candidate.type + ':' + (candidate.tut || '');
   if (hint.dataset.key !== key) {
-    hint.dataset.key = key;
-    $('hazardArrow').textContent = arrow;
-    $('hazardText').textContent = (candidate.type === 'arch' && MAP === 'canyon' ? 'Hängebrücke' : name) + ' · ' + action;
+    hint.dataset.key = key; const name = candidate.type === 'arch' && MAP === 'canyon' ? 'Hängebrücke' : what;
+    $('hazardAction').textContent = action;
+    $('hazardText').textContent = candidate.tut ? (COARSE ? TOUCH_HOW : KEY_HOW)[action] : name;
   }
   hint.hidden = false;
 }
-function renderRunResult(distance, previousBest, record) {
-  const theme = THEMES[themeId];
-  const world = MAP === 'canyon' ? 'Canyon' : 'Tropeninsel · ' + theme.name;
-  $('resultWorld').textContent = world + ' · 3D';
+function renderRunResult({ dist: distance, prev: previousBest, rec: record }) {
+  const world = MAP === 'canyon' ? 'Canyon' : 'Tropeninsel · ' + THEMES[themeId].name, own = refBest(), beat = course && course.goal > 0 && distance > course.goal;
+  $('resultWorld').textContent = course ? 'Tagesstrecke ' + dayText(course.day) : world + ' · 3D';
   $('resultBadge').hidden = !(record && distance > 20);
-  $('overText').textContent = record && distance > 20 ? 'Starke Welle!' : 'Wipeout!';
+  $('overText').textContent = beat ? 'Ziel geschlagen!' : record && distance > 20 ? 'Starke Welle!' : 'Wipeout!';
   $('resultDist').textContent = fmtResult(distance);
-  $('resultBest').textContent = fmtResult(best) + ' m';
+  $('resultBest').textContent = fmtResult(own) + ' m';
   $('resultCoins').textContent = '+' + fmtResult(runCoins);
   $('resultBank').textContent = fmtResult(Shop.save.coins);
-  const [icon, cause, tip] = SURF_HINTS[lastCrash?.type] || ['↔', 'Nächster Versuch', 'Lies die Welle und plane die nächste Bewegung.'];
-  $('resultTipIcon').textContent = icon;
+  const [, cause, tip] = SURF_HINTS[lastCrash?.type] || ['', 'Nächster Versuch', 'Lies die Welle und plane die nächste Bewegung.'];
   $('resultCause').textContent = (lastCrash?.type === 'arch' && MAP === 'canyon' ? 'Hängebrücke' : cause);
   $('resultTip').textContent = tip;
-  const target = nextDistanceGoal(distance, best);
-  const chaseRecord = previousBest > 0 && previousBest >= distance;
-  $('resultTargetLabel').textContent = chaseRecord ? 'Nächster persönlicher Rekord' : 'Nächstes Streckenziel';
-  const displayTarget = chaseRecord ? previousBest + 1 : target;
+  const friend = course && course.goal >= distance ? course.goal : 0, chaseRecord = previousBest > 0 && previousBest >= distance;
+  $('resultTargetLabel').textContent = friend ? 'Ziel aus dem Link' : chaseRecord ? 'Nächster persönlicher Rekord' : 'Nächstes Streckenziel';
+  const displayTarget = friend ? friend + 1 : chaseRecord ? previousBest + 1 : nextDistanceGoal(distance, own);
   $('resultTarget').textContent = fmtResult(displayTarget) + ' m';
   $('resultMeter').setAttribute('aria-valuemax', String(displayTarget));
   $('resultMeter').setAttribute('aria-valuenow', String(Math.min(distance, displayTarget)));
   $('resultFill').style.width = (Math.min(1, distance / displayTarget) * 100) + '%';
+  const ex = Shop.expedition(); $('resultExp').hidden = !ex && !unlockedNow;
+  if (unlockedNow) $('resultExp').textContent = 'Canyon freigeschaltet! Wähle ihn im Startbildschirm.';
+  else if (ex) $('resultExp').textContent = `Expedition Canyon ${ex.done}/3. ${ex.next.t}: ${fmtResult(ex.next.have)}/${fmtResult(ex.next.n)}`;
+  $('shareDay').hidden = !course;
 }
+const dayText = day => `vom ${+day.slice(8)}.${+day.slice(5, 7)}.`;
 
 function reset() {
   for (const o of obstacles) scene.remove(o.mesh, o.foam); obstacles.length = 0; coins.length = 0;
   for (const u of pickups) scene.remove(u.g); pickups.length = 0; pw.magnet = pw.shield = pw.kite = pw.grace = 0;
-  Object.assign(P, { lane: 0, x: 0, fromX: 0, toX: 0, laneT: 1, y: 0, vy: 0, air: false, airT: 0, speed: 14, lean: 0, landT: 0, alive: true, trick: null, duck: 0, duckBuf: false, jumpBuf: 0, bump: 0 });
-  kiteEndZ = null; runCoins = 0; runBanked = false; clearFlyers(); startZ = P.z; nextRowZ = P.z - 45; recordShown = false; $('coins').textContent = '0';
+  Object.assign(P, { lane: 0, x: 0, fromX: 0, toX: 0, laneT: 1, y: 0, vy: 0, air: false, airT: 0, speed: 14, lean: 0, landT: 0, alive: true, trick: null, trickT: 0, tricks: 0, duck: 0, duckBuf: false, jumpBuf: 0, bump: 0 });
+  kiteEndZ = null; runCoins = 0; banked = 0; combo = 0; result = null; unlockedNow = false; clearFlyers(); startZ = P.z; recordShown = false; $('coins').textContent = '0';
   currentRunGoal = 0; updateRunGoal(0); clearHazardHint();
   surfer.root.rotation.set(0, 0, 0); surfer.root.position.set(0, 0, 0); board.rotation.set(0, 0, 0); board.position.set(0, 0, 0);
 }
 // eingesammelte Münzen aufs Konto (geteilt mit der 2D-Version)
-let runBanked = false;
-function bankCoins() { if (runBanked) return; runBanked = true; Shop.addCoins(runCoins); showBank(); }
+// Kann jederzeit aufgerufen werden: bucht nur, was seit dem letzten Mal dazukam
+let banked = 0, result = null, unlockedNow = false;
+function bankCoins() { const n = runCoins - banked; banked = runCoins; Shop.addCoins(n); showBank(); }
+/** Lauf abschließen (Sturz oder Abbruch): Rekorde und Münzen genau einmal werten */
+function finishRun() {
+  if (result) return result;
+  const dist = Math.max(0, Math.floor(startZ - P.z)), prev = refBest(), rec = dist > prev;
+  if (dist > best) { best = dist; writeKey(BEST_KEY, best); }
+  if (course && rec) {
+    dayBests[course.day] = dist; for (const k of Object.keys(dayBests).sort().slice(0, -30)) delete dayBests[k];
+    writeKey(DAY_KEY, dayBests);
+  }
+  quest('dist', null, dist); bankCoins(); return result = { dist, prev, rec };
+}
+/** Fortschritt der Expedition melden (läuft nur in der Tropeninsel, wie in 2D) */
+function quest(kind, type, amount) {
+  if (MAP !== 'insel') return;
+  const r = Shop.questEvent(kind, type, amount); if (!r) return;
+  popup('Aufgabe geschafft!', '#b8ffb0'); Sound.fx.record();
+  if (r.unlocked) { unlockedNow = true; setTimeout(() => popup('Canyon freigeschaltet!', '#ffe14d'), 900); syncWorldBtns(); }
+}
 function showBank() { $('bank').textContent = Shop.save.coins.toLocaleString('de-DE'); $('resultBank').textContent = fmtResult(Shop.save.coins); }
-function pause() { if (state !== 'play') return; state = 'pause'; clearHazardHint(); $('pause').hidden = false; }
+function pause() { if (state !== 'play') return; state = 'pause'; clearHazardHint(); bankCoins(); $('pause').hidden = false; }
 function resume() { if (state !== 'pause') return; state = 'play'; $('pause').hidden = true; last = performance.now(); canvas.focus(); }
-function showBest() { $('best').textContent = best > 0 ? `Rekord: ${best} m` : ''; }
-function start() { const first = state === 'ready'; for (const k in PW) PW[k].dur = Shop.powerDur(k); reset(); state = 'play'; camBlendT = first ? 0 : 1; $('start').hidden = true; $('over').hidden = true; $('hud').hidden = false; canvas.focus(); Sound.init(); Sound.fx.start(); }
-const LANE_T = 0.15;           // Spurwechsel: kurz und knackig
-const JUMP_V = 11, RAMP_V = 13.5, GRAV = 30;
-// Schwerkraft mit kurzem Schweben am höchsten Punkt: Sprünge lesen sich klarer
-const gravAt = vy => GRAV * (Math.abs(vy) < 2.5 ? 0.55 : 1);
+function showBest() {
+  const b = refBest(), rec = b > 0 ? `Rekord: ${fmtResult(b)} m` : '';
+  $('best').textContent = !course ? rec : [`Strecke ${dayText(course.day)}`, course.goal ? `Schlag ${fmtResult(course.goal)} m` : '', rec].filter(Boolean).join(' · ');
+  $('stale').hidden = !(course && course.stale); $('practice').hidden = !introDone || !!course;
+}
+function start() {
+  const first = state === 'ready';
+  for (const k in PW) PW[k].dur = course ? Shop.POWERS[k].dur[0] : Shop.powerDur(k); // Tagesstrecke: gleiche Ausrüstung für alle
+  reset();
+  const seed = course ? Track.daySeed(course.day) : (Math.random() * 2 ** 32) >>> 0;
+  track = Track.createTrack({ seed, map: MAP, intro: !course && (practice || !introDone) }); kiteRnd = Track.mulberry(seed + 1); practice = false;
+  state = 'play'; camBlendT = first ? 0 : 1; $('start').hidden = true; $('over').hidden = true; $('hud').hidden = false; canvas.focus(); Sound.init(); Sound.fx.start();
+}
 function moveLane(d) { if (state !== 'play' || !P.alive) return; const nl = clamp(P.lane + d, -1, 1); if (nl === P.lane) { P.bump = 0.18 * d; return; } P.lane = nl; P.fromX = P.x; P.toX = nl * LANE_W; P.laneT = 0; Sound.fx.swish();
   for (let i = 0; i < 18; i++) addPart(P.x - d * 0.2, P.y + 0.1, P.z + rand(-0.4, 0.6), -d * rand(2, 5), rand(1.5, 4), rand(-1, 1) - P.speed * 0.6, rand(0.3, 0.55), rand(0.08, 0.16), '#ffffff'); }
-const DUCK_T = 0.75, SPAWN_AHEAD = 150;
+const SPAWN_AHEAD = 150;
 function duck() {
   if (state !== 'play' || !P.alive) return;
-  if (P.air && pw.kite <= 0) { P.vy = Math.min(P.vy, -20); P.trick = null; P.duckBuf = true; P.jumpBuf = 0; return; } // in der Luft: schnell runter, dann ducken
+  if (P.air && pw.kite <= 0) { P.vy = Math.min(P.vy, FAST_FALL); if (P.trick && P.trickT < TRICK_T) combo = 0; P.trick = null; P.duckBuf = true; P.jumpBuf = 0; return; } // in der Luft: schnell runter, dann ducken
   if (P.air) return;
   if (P.duck <= 0) Sound.fx.duck();
   P.duck = DUCK_T;
   for (let i = 0; i < 14; i++) addPart(P.x + rand(-0.5, 0.5), P.y + 0.1, P.z + rand(-0.3, 0.8), rand(-2.5, 2.5), rand(1.5, 3.5), rand(-1, 2) - P.speed * 0.6, rand(0.3, 0.55), rand(0.08, 0.15), '#ffffff');
 }
+/* Tricks: in der Luft noch einmal springen. Reihenfolge fest (Grab, Shaka, 360), jeder braucht TRICK_T Sekunden.
+   Wer zu spät dran ist oder abbricht, verliert die Serie; jeder dritte saubere Trick in Folge bringt TRICK_BONUS Münzen. */
+const TRICK_T = 0.45, TRICK_BONUS = 5, TRICKS = ['grab', 'shaka', 'spin'], TRICK_NAME = { grab: 'Grab', shaka: 'Shaka', spin: '360' };
+let trickHint = 3; // Hinweis bei den ersten Schanzen, bis ein Trick gelingt
+function airLeft() { let y = P.y - waveH(P.x, P.z, 3), vy = P.vy, t = 0; while (t < 2 && y > 0) { vy -= gravAt(vy) / 60; y += vy / 60; t += 1 / 60; } return t; }
+function startTrick() { P.trick = TRICKS[(combo + P.tricks) % 3]; P.trickT = 0; P.tricks++; Sound.fx.swish(); }
+function landTricks() {
+  if (!P.trick) return;
+  if (P.trickT < TRICK_T) { combo = 0; popup('Zu spät!', '#ffc9b0'); return; }
+  const before = combo; combo += P.tricks; trickHint = 0;
+  popup(TRICK_NAME[P.trick] + '!' + (combo > 1 ? ' ×' + combo : ''), '#ffe9b0');
+  const bonus = (Math.floor(combo / 3) - Math.floor(before / 3)) * TRICK_BONUS;
+  if (bonus) { runCoins += bonus; shownCoins += bonus; $('coins').textContent = shownCoins; popup(`+${bonus} Münzen`, '#ffd23f'); Sound.fx.power(); }
+}
 function jump(v = JUMP_V) {
   if (state !== 'play' || !P.alive) return;
-  if (P.air) { P.jumpBuf = 0.2; return; } // kurz vor der Landung gedrückt: springt direkt wieder ab
-  P.air = true; P.vy = v; P.airT = 0; P.duck = 0; P.duckBuf = false; P.jumpBuf = 0;
-  P.trick = Math.random() < 0.4 ? null : pick(['grab', 'shaka', 'spin']); P.trickT = 0; Sound.fx.jump();
+  if (P.air) { // in der Luft: Trick, kurz vor der Landung stattdessen direkt wieder abspringen
+    if (pw.kite <= 0 && airLeft() > 0.25) { if (!P.trick || P.trickT >= TRICK_T) startTrick(); } else P.jumpBuf = 0.2;
+    return;
+  }
+  P.air = true; P.vy = v; P.airT = 0; P.duck = 0; P.duckBuf = false; P.jumpBuf = 0; P.trick = null; P.tricks = 0; Sound.fx.jump();
   for (let i = 0; i < 16; i++) addPart(P.x + rand(-0.4, 0.4), P.y + 0.05, P.z + rand(-0.6, 0.6), rand(-1.5, 1.5), rand(2, 5), rand(-1, 1) - P.speed * 0.6, rand(0.3, 0.6), rand(0.08, 0.16), '#ffffff'); }
 function launch(o) {
-  o.used = true; jump(RAMP_V); P.trick = pick(['grab', 'shaka', 'spin']); popup('Schanze!', '#ffe9b0'); camKickV += 2;
+  o.used = true; jump(RAMP_V); popup(trickHint-- > 0 ? 'Nochmal springen!' : 'Schanze!', '#ffe9b0'); camKickV += 2;
 }
-function land() { if (P.trick && P.trickT > 0.35 && state === 'play') popup({ grab: 'Grab!', shaka: 'Shaka!', spin: '360!' }[P.trick], '#ffe9b0'); P.air = false; P.vy = 0; P.landT = 0.34; P.trick = null; camKickV -= 1.6; Sound.fx.land();
+function land() { if (state === 'play') landTricks(); P.air = false; P.vy = 0; P.landT = 0.34; P.trick = null; camKickV -= 1.6; Sound.fx.land();
   for (let i = 0; i < 30; i++) { const a = rand(TAU); addPart(P.x + Math.cos(a) * 0.5, P.y + 0.05, P.z + Math.sin(a) * 0.9, Math.cos(a) * rand(1, 3.5), rand(1.5, 4), Math.sin(a) * rand(1, 3) - P.speed * 0.6, rand(0.3, 0.6), rand(0.09, 0.18), '#ffffff'); }
   if (P.jumpBuf > 0 && state === 'play') { P.jumpBuf = 0; jump(); return; }
   if (P.duckBuf) { P.duckBuf = false; P.duck = DUCK_T * 0.85; Sound.fx.duck(); } }
 let camKick = 0, camKickV = 0, coinStreak = 0, lastCoinT = -9, camBlendT = 0;
 
-/* ---------- Strecke: Reihen mit wechselnden Mustern, immer mit mindestens einem Weg ---------- */
-const coinLine = (l, z, n = 6, y = 0.9) => { for (let i = 0; i < n; i++) addCoin(l * LANE_W, y, z + 10 - i * 2.2); };
-const coinHop = (l, z) => { for (let i = -2; i <= 2; i++) addCoin(l * LANE_W, 1.2 + Math.cos(i / 2.5 * Math.PI / 2) * 1.7, z + i * 1.5); };
-// Münzbogen genau auf der Flugbahn der Schanze (gleiche Physik wie im Spiel)
-function coinArc(l, z0, v0) {
-  const sp = P.speed + 0.5; let y = 0.3, vy = v0, t = 0, next = 0.12;
-  while (t < 2) { const dt = 1 / 120; vy -= gravAt(vy) * dt; y += vy * dt; t += dt; if (y < 0.4 && vy < 0) break; if (t >= next) { addCoin(l * LANE_W, y + 0.9, z0 - sp * t); next += 0.1; } }
-}
-const PATTERNS = [
-  // [Gewicht abhängig von Strecke d und Stufe lv, Muster] – liefert zusätzlichen Abstand zur nächsten Reihe
-  [(d, lv) => 3 - lv, (z, f, o) => { let n = 0; for (const l of o) if (Math.random() < 0.75 || (n === 0 && l === o[1])) { addObstacle('rock', l, z); n++; } coinLine(f, z); }],
-  [() => 1.6, (z, f, o) => { addObstacle('rock', pick(o), z); coinLine(f, z); }],
-  [() => 2, (z, f, o) => { const l = pick([-1, 0, 1]); addObstacle('log', l, z); coinHop(l, z); }],
-  [d => d > 40 && MAP !== 'canyon' ? 1.3 : 0, (z) => { const l = pick([-1, 0, 1]); addObstacle('turtle', l, z); coinHop(l, z); }],
-  [d => d > 120 ? (MAP === 'canyon' ? 1.7 : 1.1) : 0, (z, f) => { addObstacle('arch', 0, z); for (let i = 0; i < 5; i++) addCoin(f * LANE_W, 0.55, z + 4 - i * 2); }],
-  // Motorboot kommt entgegen, später mit Fels daneben
-  [(d, lv) => d > 180 ? 1 + lv : 0, (z, f, o, lv) => { const l = pick(o); addObstacle('boat', l, z - 6); if (lv > 0.3 && Math.random() < 0.6) addObstacle('rock', o.find(k => k !== l), z - 6); coinLine(f, z - 6, 7); return 10; }],
-  // Hai pendelt zwischen zwei Spuren, Münzen in der dritten
-  [d => d > 100 && MAP !== 'canyon' ? 1.2 : 0, (z) => { const pair = pick([[-1, 0], [0, 1]]), rest = [-1, 0, 1].find(k => !pair.includes(k)); addObstacle('shark', (pair[0] + pair[1]) / 2, z); coinLine(rest, z); }],
-  // Bojen in zwei Spuren, in der dritten manchmal Treibholz
-  [() => 1.4, (z, f, o, lv) => { for (const l of o) addObstacle('buoy', l, z + rand(-1, 1)); if (lv > 0.25 && Math.random() < 0.5) { addObstacle('log', f, z); coinHop(f, z); } else coinLine(f, z); }],
-  // Steg: drunter ducken; später ist der Ausweg zu
-  [d => d > 140 ? 1.3 : 0, (z, f, o, lv) => { const two = Math.random() < 0.5 + lv * 0.3, js = two ? o : [pick(o)]; for (const l of js) addObstacle('jetty', l, z);
-    if (two && lv > 0.4 && Math.random() < 0.5) addObstacle('rock', f, z); else coinLine(f, z, 5);
-    for (let i = 0; i < 4; i++) addCoin(js[0] * LANE_W, 0.5, z + 3 - i * 2); }],
-  // Schanze mit Münzbogen in der Luft
-  [d => d > 70 ? 1.1 : 0, (z, f, o, lv) => { const l = pick([-1, 0, 1]); addObstacle('ramp', l, z); for (const k of [-1, 0, 1]) if (k !== l && (lv > 0.2 || Math.random() < 0.5)) addObstacle('rock', k, z - 1); coinArc(l, z + 2, RAMP_V); return 8; }],
-  // Mauer: zwei Felsen, in der freien Spur Treibholz – springen!
-  [(d, lv) => d > 260 ? 0.5 + lv : 0, (z, f, o) => { for (const l of o) addObstacle('rock', l, z); addObstacle('log', f, z); coinHop(f, z); }],
-];
-function spawnRow(z) {
-  if (kiteEndZ !== null && z > kiteEndZ - 12) return 0; // unter dem Drachenflug: Münzen liegen schon in der Luft
-  const lanes = [-1, 0, 1], f = pick(lanes), o = lanes.filter(l => l !== f), d = startZ - z, lv = clamp((d - 200) / 1600, 0, 1);
-  if (Math.random() < 0.12 && d > 60) addPickup(pick(['magnet', 'shield', 'kite']), f, z + 9);
-  const ws = PATTERNS.map(([w]) => w(d, lv)), sum = ws.reduce((a, b) => a + b, 0);
-  let r = Math.random() * sum, i = 0; while (r > ws[i]) r -= ws[i++];
-  return PATTERNS[Math.min(i, PATTERNS.length - 1)][1](z, f, o, lv) || 0;
+/* ---------- Strecke: track.js liefert die Reihen, hier werden sie aufgebaut ---------- */
+function spawnRow({ d, items }) {
+  const z = startZ - d;
+  if (kiteEndZ !== null && z > kiteEndZ - 12) return; // unter dem Drachenflug: Münzen liegen schon in der Luft
+  for (const i of items) {
+    if (i.t === 'coin') addCoin(i.lane * LANE_W, i.y, startZ - i.d);
+    else if (i.t === 'pow') addPickup(i.type, i.lane, startZ - i.d);
+    else addObstacle(i.type, i.lane, startZ - i.d, { ph: i.ph, tut: i.tut });
+  }
 }
 function collide() {
   const wy = waveH(P.x, P.z, 3), above = P.y - wy;
@@ -1558,8 +1576,8 @@ function collide() {
     if (Math.abs(o.x - P.x) > o.w / 2 + 0.3) continue;
     if (o.ramp) { if (!P.air && pw.kite <= 0) launch(o); continue; }
     if (pw.kite > 0 || pw.grace > 0) continue;
-    if (above > o.h * (o.jump ? 0.7 : 1)) continue;   // drübergesprungen
-    if (o.duck && P.duck > 0 && !P.air) continue;     // drunter geduckt
+    if (above > o.h * (o.jump ? 0.7 : 1)) { if (o.jump && !o.did) { o.did = true; quest('jump', o.type, 1); } continue; } // drübergesprungen
+    if (o.duck && P.duck > 0 && !P.air) { if (!o.did) { o.did = true; quest('duck', o.type, 1); } continue; }              // drunter geduckt
     if (pw.shield > 0) { popShield(o); return; }
     o.hit = true; crash(o); return;
   }
@@ -1567,7 +1585,7 @@ function collide() {
 }
 let lastCrash = null;
 function crash(o) {
-  lastCrash = o; clearHazardHint(); P.alive = false; state = 'crash'; crashT = 0; shake = 0.9; hitStop = 0.12; Sound.fx.crash();
+  lastCrash = o; clearHazardHint(); P.alive = false; state = 'crash'; combo = 0; finishRun(); crashT = 0; shake = 0.9; hitStop = 0.12; Sound.fx.crash();
   CR.body.set(0, 0, 0); if (o.type === 'rock') CR.vel.set((Math.random() < 0.5 ? -1 : 1) * rand(1.5, 2.5), 5.5, 3.5); else CR.vel.set(rand(-1, 1), 5.5, -P.speed * 0.25); CR.rot = 0; CR.wet = false;
   CR.board.set(0, 0, 0); CR.bvel.set(rand(-2, 2), 7.5, -P.speed * 0.2); CR.brot.set(rand(-6, 6), rand(-4, 4), rand(8, 12));
   for (let i = 0; i < 60; i++) addPart(P.x + rand(-0.8, 0.8), P.y + rand(0, 1.2), P.z + rand(-0.6, 0.4), rand(-4, 4), rand(2, 7), rand(-6, 1), rand(0.6, 1.1), rand(0.1, 0.24), '#ffffff');
@@ -1576,7 +1594,7 @@ function crash(o) {
 function update(dt) {
   time += dt;
   const play = state === 'play';
-  if (play) P.speed = Math.min(30, P.speed + dt * 0.35);
+  if (play) P.speed = speedAt(startZ - P.z);
   Sound.wind(play ? clamp((P.speed - 12) / 30, 0, 0.45) : 0.04);
   if (state === 'ready') { P.speed = 12; P.x = Math.sin(time * 0.5) * 1.2; P.lean = Math.cos(time * 0.5) * 0.35; }
   if (state !== 'crash') {
@@ -1605,10 +1623,11 @@ function update(dt) {
     }
     if (play) {
       collide();
-      while (nextRowZ > P.z - SPAWN_AHEAD) { const extra = spawnRow(nextRowZ); nextRowZ -= rand(17, 25) * (1 + (P.speed - 14) / 40) + extra; }
       const dist = Math.floor(startZ - P.z); $('dist').textContent = dist + ' m';
+      while (track.nextD < startZ - P.z + SPAWN_AHEAD) spawnRow(track.next());
+      quest('dist', null, dist); if (!introDone && dist > 160) { introDone = true; writeKey(INTRO_KEY, true); }
       updateRunGoal(dist); updateHazardHint(dist);
-      if (!recordShown && best > 50 && dist > best) { recordShown = true; popup('Neuer Rekord!', '#b8ffb0'); Sound.fx.record(); }
+      if (!recordShown && refBest() > 50 && dist > refBest()) { recordShown = true; popup('Neuer Rekord!', '#b8ffb0'); Sound.fx.record(); }
     }
   } else {
     crashT += dt;
@@ -1616,10 +1635,7 @@ function update(dt) {
     CR.bvel.y -= 18 * dt; CR.board.addScaledVector(CR.bvel, dt); if (CR.board.y + P.y < waveH(P.x + CR.board.x, P.z + CR.board.z) - P.y * 0) { CR.bvel.set(CR.bvel.x * 0.5, Math.abs(CR.bvel.y) * 0.25, CR.bvel.z * 0.5); CR.brot.multiplyScalar(0.6); }
     board.rotation.x += CR.brot.x * dt; board.rotation.y += CR.brot.y * dt; board.rotation.z += CR.brot.z * dt;
     if (crashT > 1.3 && $('over').hidden) {
-      const dist = Math.floor(startZ - P.z), previousBest = best, rec = dist > best;
-      if (rec) { best = dist; try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) {} }
-      bankCoins();
-      renderRunResult(dist, previousBest, rec);
+      renderRunResult(finishRun());
       clearHazardHint();
       $('over').hidden = false; $('hud').hidden = true; showBest();
       $('again').focus({ preventScroll: true });
@@ -1629,18 +1645,19 @@ function update(dt) {
   for (let i = obstacles.length - 1; i >= 0; i--) { const o = obstacles[i]; if (o.z > P.z + 15) { scene.remove(o.mesh, o.foam); obstacles.splice(i, 1); continue; }
     if (o.type === 'arch' || o.type === 'jetty') o.mesh.visible = o.z < P.z + 0.9; // hinter dem Surfer ausblenden, sonst verdeckt er die Sicht
     if (o.type === 'boat') { // fährt los, wenn der Surfer nah ist
-      if (!o.moving && P.z - o.z < 46 && play) { o.moving = true; Sound.fx.horn(); }
-      if (o.moving && state !== 'crash') { o.z += 5 * dt; if (Math.random() < 0.7) { const sd = Math.random() < 0.5 ? -1 : 1; addPart(o.x + sd * 0.7, 0.2, o.z + 2.2, sd * rand(1, 3), rand(1, 3), rand(2, 5), rand(0.4, 0.7), rand(0.12, 0.22), '#ffffff'); } }
+      o.z = o.z0 - Track.boatShift(P.z - o.z0);
+      if (!o.moving && P.z - o.z0 < Track.BOAT_START && play) { o.moving = true; Sound.fx.horn(); }
+      if (o.moving && state !== 'crash') { if (Math.random() < 0.7) { const sd = Math.random() < 0.5 ? -1 : 1; addPart(o.x + sd * 0.7, 0.2, o.z + 2.2, sd * rand(1, 3), rand(1, 3), rand(2, 5), rand(0.4, 0.7), rand(0.12, 0.22), '#ffffff'); } }
       if (o.arm) o.arm.rotation.z = -0.6 + Math.sin(time * 9 + o.ph) * 0.5;
       if (o.flag) o.flag.rotation.x = Math.sin(time * 12 + o.ph) * 0.25;
     }
-    if (o.type === 'shark') { const a = time * 1.5 + o.ph; o.x = o.cx + Math.sin(a) * LANE_W * 0.55; o.mesh.scale.x = Math.cos(a) > 0 ? -1 : 1; if (Math.random() < 0.4) addPart(o.x, 0.1, o.z, rand(-1, 1), rand(0.5, 1.5), rand(-0.5, 0.5), 0.4, rand(0.08, 0.14), '#ffffff'); }
+    if (o.type === 'shark') { const a = Track.sharkPhase(P.z - o.z0, o.ph); o.x = o.cx + Math.sin(a) * Track.SHARK_SWING; o.mesh.scale.x = Math.cos(a) > 0 ? -1 : 1; if (Math.random() < 0.4) addPart(o.x, 0.1, o.z, rand(-1, 1), rand(0.5, 1.5), rand(-0.5, 0.5), 0.4, rand(0.08, 0.14), '#ffffff'); }
     const h = waveH(o.x, o.z, 3), e = smooth01((time - o.born) / 0.5), grow = Math.max(0.01, easeOutBack(e));
     const ty = o.type, baseY = ty === 'log' ? h + 0.12 : ty === 'turtle' ? h - 0.05 : ty === 'arch' ? 0 : ty === 'boat' ? h * 0.8 : ty === 'shark' ? h : ty === 'buoy' ? h * 0.9 - 0.15 : ty === 'jetty' ? h * 0.5 : ty === 'ramp' ? h * 0.7 : h * 0.4 - 0.25;
     o.mesh.position.set(o.x, baseY - (1 - e) * 1.5, o.z);
     if (o.type === 'shark') o.mesh.scale.set(Math.sign(o.mesh.scale.x) * grow, grow, grow); else o.mesh.scale.setScalar(grow);
     if (o.type === 'arch' && MAP === 'canyon') { o.mesh.rotation.x = Math.sin(time * 1.4 + o.ph) * 0.035; o.mesh.position.y += Math.sin(time * 2.1 + o.ph) * 0.05; }
-    if (o.type === 'turtle') { for (const f of o.mesh.userData.fl) f.piv.rotation.z = Math.sin(time * 3 + o.ph + (f.big ? 0 : 1.5)) * (f.big ? 0.5 : 0.3) * f.sx; o.mesh.rotation.y = Math.sin(time * 0.7 + o.ph) * 0.25; o.z -= dt * 0.8; }
+    if (o.type === 'turtle') { for (const f of o.mesh.userData.fl) f.piv.rotation.z = Math.sin(time * 3 + o.ph + (f.big ? 0 : 1.5)) * (f.big ? 0.5 : 0.3) * f.sx; o.mesh.rotation.y = Math.sin(time * 0.7 + o.ph) * 0.25; o.z = o.z0 - Track.turtleShift(P.z - o.z0); }
     if (o.type === 'log' || o.type === 'buoy' || o.type === 'boat' || o.type === 'ramp') { waveN(o.x, o.z); const k = o.type === 'buoy' ? 1.6 : o.type === 'log' ? 0.8 : 0.4; o.mesh.rotation.z = _n.x * -k; o.mesh.rotation.x = _n.z * k + (o.type === 'buoy' ? Math.sin(time * 1.7 + o.ph) * 0.06 : 0); }
     if (!o.foam.isGroup) { const fs = o.foam.userData.s; o.foam.scale.set(fs[0] * e, 1, fs[1] * e); }
     o.foam.position.set(o.x, h + 0.05, o.z); o.foam.rotation.y = o.type === 'boat' || o.type === 'ramp' || o.type === 'jetty' ? 0 : time * 0.3 + o.ph; }
@@ -1663,7 +1680,7 @@ function syncScene(dt) {
     const tgtPitch = Math.atan2(-_n.z, _n.y) * 0.8, tgtRoll = Math.atan2(_n.x, _n.y) * 0.8 - P.lean * 0.35;
     player.rotation.x = damp(player.rotation.x, P.air ? -0.12 + Math.min(0.3, P.vy * 0.02) : tgtPitch, 8, dt);
     player.rotation.z = damp(player.rotation.z, P.air ? 0 : tgtRoll, 8, dt);
-    let spin = 0; if (P.trick === 'spin' && P.air) spin = smooth01(P.trickT / 0.6) * TAU;
+    let spin = 0; if (P.trick === 'spin' && P.air) spin = smooth01(P.trickT / TRICK_T) * TAU;
     player.rotation.y = -P.lean * 0.25 + spin;
     pose(time, dt);
   } else {
@@ -1813,17 +1830,27 @@ const endTouch = (e, tap) => {
 canvas.addEventListener('pointerup', e => endTouch(e, true));
 canvas.addEventListener('pointercancel', e => endTouch(e, false));
 $('go').addEventListener('click', start);
-document.querySelectorAll('.wbtn').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); if (Shop.themeUnlocked(b.dataset.w)) applyTheme(b.dataset.w); else { Sound.init(); Shop.openShop('worlds'); } }));
+// Auswahl im Startbildschirm: Welt oder Tagesstrecke. Danach liegt der Fokus auf „Los!“, damit Leertaste und Enter starten
+function freeRide(id) { course = null; applyTheme(id); showBest(); $('go').focus({ preventScroll: true }); }
+$('dayBtn').addEventListener('click', e => { e.stopPropagation(); course = { day: Track.dayOf(new Date()), goal: 0, stale: false }; applyTheme(Track.dayTheme(course.day), false); showBest(); $('go').focus({ preventScroll: true }); });
+$('practice').addEventListener('click', e => { e.stopPropagation(); practice = true; start(); });
+async function shareDay() {
+  const b = refBest(), text = `Ich habe auf der Tagesstrecke ${dayText(course.day)} in Surfers Surf ${fmtResult(b)} m geschafft. Schaffst du mehr?`, url = Track.dayLink(location.href, course.day, b);
+  if (navigator.share && COARSE) { try { await navigator.share({ title: 'Surfers Surf', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text + '\n' + url); Shop.toast('Link kopiert. Schick ihn deinen Freunden!'); } catch (e) { prompt('Link zum Kopieren:', url); }
+}
+$('shareDay').addEventListener('click', e => { e.stopPropagation(); Sound.fx.click(); shareDay(); });
+document.querySelectorAll('.wbtn[data-w]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); if (Shop.themeUnlocked(b.dataset.w)) freeRide(b.dataset.w); else { Sound.init(); Shop.openShop('worlds'); } }));
 // Shop: Brett/Welt sofort am Surfer im Hintergrund zeigen
-Shop.initShop({ sound: Sound.fx, icons: ICON_URL, theme: () => themeId, selectTheme: id => applyTheme(id), onChange: () => { applyBoard(); showBank(); syncWorldBtns(); if (!Shop.themeUnlocked(themeId)) applyTheme('mittag'); } });
+Shop.initShop({ sound: Sound.fx, icons: ICON_URL, theme: () => course ? '' : themeId, selectTheme: freeRide, onClose: () => { const b = $('over').hidden ? $('go') : $('again'); b.focus({ preventScroll: true }); }, onChange: () => { applyBoard(); showBank(); syncWorldBtns(); if (!Shop.themeUnlocked(themeId) && state === 'ready') applyTheme('mittag'); } });
 $('shopBtn').addEventListener('click', e => { e.stopPropagation(); Sound.init(); Sound.fx.click(); Shop.openShop(); });
 $('overShop').addEventListener('click', e => { e.stopPropagation(); Sound.fx.click(); Shop.openShop(); });
 showBank();
-applyTheme(themeId);
+if (course) applyTheme(Track.dayTheme(course.day), false); else applyTheme(themeId);
 $('pauseBtn').addEventListener('click', e => { e.stopPropagation(); pause(); });
 $('resume').addEventListener('click', resume);
 function returnToStart() {
-  bankCoins();
+  finishRun();
   $('pause').hidden = true; $('over').hidden = true; state = 'ready';
   reset(); $('hud').hidden = true; $('start').hidden = false; camBlendT = 0;
   showBest(); $('go').focus({ preventScroll: true });
@@ -1831,6 +1858,8 @@ function returnToStart() {
 $('quit').addEventListener('click', returnToStart);
 $('overMenu').addEventListener('click', returnToStart);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+addEventListener('pagehide', bankCoins); // Seite mitten im Lauf geschlossen: Münzen sind trotzdem auf dem Konto
+addEventListener('pageshow', e => { if (e.persisted) { Shop.pull(); showBank(); } });
 showBest();
 const sndBtn = $('snd'), syncSnd = () => { sndBtn.className = 'snd ' + (Sound.isOn() ? 'on' : 'off'); };
 sndBtn.addEventListener('click', e => { e.stopPropagation(); Sound.toggle(); syncSnd(); canvas.focus(); }); syncSnd();
@@ -1839,7 +1868,7 @@ const wakeAudio = () => { Sound.init(); removeEventListener('pointerdown', wakeA
 addEventListener('pointerdown', wakeAudio); addEventListener('keydown', wakeAudio);
 $('again').addEventListener('click', start);
 // Wechsel zur 2D-Version merken, damit die Web-App beim nächsten Start dort weitermacht
-document.querySelectorAll('a.to2d').forEach(a => a.addEventListener('click', () => { try { localStorage.setItem('surfersSurf.mode', '2d'); } catch (e) {} }));
+document.querySelectorAll('a.to2d').forEach(a => { if (SurfSave.TEST) a.href += '?test'; a.addEventListener('click', () => { try { localStorage.setItem('surfersSurf.mode', '2d'); } catch (e) {} }); });
 
 // Shader und Texturen aller Hindernisse schon jetzt vorbereiten – sonst hakt es, wenn ein Boot oder Steg zum ersten Mal auftaucht
 function warmUp() {
@@ -1859,4 +1888,4 @@ resize();
 warmUp();
 requestAnimationFrame(t => { last = t; frame(t); });
 // Testzugang für automatische Bildprüfung
-window.surf3d = { P, get state() { return state; }, get time() { return time; }, get startZ() { return startZ; }, get runCoins() { return runCoins; }, get lastCrash() { return lastCrash; }, obstacles, coins, step: dt => { update(dt); syncScene(dt); }, duck, start, jump, moveLane, addObstacle, setDpr: v => { pixelRatio = v; resize(); }, get bloom() { return bloom; }, renderer, scene, sky, water, get composer() { return composer; }, get quality() { return { tier, pixelRatio, level: qLevel, gpu: GPU_NAME }; }, setLevel, wakeGeo, trail, CR, surfer, board, player, camera, dolphins, gulls, boats, pw, addPickup, activate, applyTheme, Shop, applyBoard };
+window.surf3d = { P, get state() { return state; }, get time() { return time; }, get startZ() { return startZ; }, get runCoins() { return runCoins; }, get lastCrash() { return lastCrash; }, obstacles, coins, step: dt => { update(dt); syncScene(dt); }, duck, start, jump, moveLane, addObstacle, setDpr: v => { pixelRatio = v; resize(); }, get bloom() { return bloom; }, renderer, scene, sky, water, get composer() { return composer; }, get quality() { return { tier, pixelRatio, level: qLevel, gpu: GPU_NAME }; }, setLevel, wakeGeo, trail, CR, surfer, board, player, camera, dolphins, gulls, boats, pw, addPickup, activate, applyTheme, Shop, applyBoard, get course() { return course; }, get combo() { return combo; }, get track() { return track; }, collected: () => ({ runCoins, banked }) };

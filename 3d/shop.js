@@ -1,28 +1,30 @@
 // Surfers Surf 3D – Shop: Bretter, Welten und Power-Up-Stufen.
 // Der Spielstand wird mit der 2D-Version geteilt (gleicher Speicherplatz): Münzen, Bretter, Welten und Stufen gelten in beiden.
-const SAVE_KEY = 'surfersSurf.web.v1';
-const NOSAVE = /[?&]nosave\b/.test(location.search);
-const FIELDS = ['coins', 'board', 'boards', 'up', 'worlds'];
-const DEFAULT = { coins: 0, board: 'classic', boards: ['classic'], up: { magnet: 1, shield: 1, kite: 1, double: 1 }, worlds: ['tropen'] };
+const store = SurfSave.open(); // siehe ../spielstand.js: prüft kaputte Werte und führt 2D, 3D und mehrere Tabs zusammen
+export const save = store.save, persist = store.persist, pull = store.pull;
+export function addCoins(n) { save.coins += Math.max(0, n); persist(); }
 
-function readStore() { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') || {}; } catch (e) { return {}; } }
-export const save = JSON.parse(JSON.stringify(DEFAULT));
-function load() {
-  const d = readStore();
-  for (const k of FIELDS) if (d[k] !== undefined) save[k] = k === 'up' ? Object.assign({}, DEFAULT.up, d[k]) : d[k];
-  if (!Array.isArray(save.boards) || !save.boards.includes('classic')) save.boards = ['classic', ...(Array.isArray(save.boards) ? save.boards : [])];
-  if (!Array.isArray(save.worlds) || !save.worlds.includes('tropen')) save.worlds = ['tropen', ...(Array.isArray(save.worlds) ? save.worlds : [])];
-  if (!save.boards.includes(save.board)) save.board = 'classic';
-  save.coins = Math.max(0, Math.floor(+save.coins || 0));
+/* ---------- Expedition Canyon: gleiche Regeln und gemeinsamer Fortschritt mit 2D ---------- */
+const GOALS = SurfSave.CANYON.goals.map(g => ({ k: g.k, n: g.n, t: g.t3 || g.t, types: g.types3 || g.types }));
+const progress = () => { const p = save.chal.canyon; return Array.isArray(p) && p.length === GOALS.length ? p : (save.chal.canyon = GOALS.map(() => 0)); };
+/** Stand der laufenden Expedition oder null */
+export function expedition() {
+  if (save.worlds.includes('canyon') || !save.permits.includes('canyon')) return null;
+  const p = progress(), goals = GOALS.map((g, i) => ({ t: g.t, n: g.n, have: Math.min(p[i], g.n) }));
+  return { goals, done: goals.filter(g => g.have >= g.n).length, next: goals.find(g => g.have < g.n) || goals[0] };
 }
-load();
-// nur die eigenen Felder zurückschreiben – alles andere (Surfer, Challenges, Einstellungen der 2D-Version) bleibt unberührt
-export function persist() {
-  if (NOSAVE) return;
-  const d = readStore(); for (const k of FIELDS) d[k] = save[k];
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) {}
+/** Ereignis aus dem Lauf; liefert etwas, wenn dadurch eine Aufgabe fertig wurde */
+export function questEvent(kind, type, amount) {
+  if (save.worlds.includes('canyon') || !save.permits.includes('canyon')) return null;
+  const p = progress(); let hit = null;
+  GOALS.forEach((g, i) => {
+    if (g.k !== kind || p[i] >= g.n || (g.types && !g.types.includes(type))) return;
+    p[i] = Math.min(g.n, kind === 'dist' ? Math.max(p[i], amount) : p[i] + amount);
+    if (p[i] >= g.n) hit = { unlocked: false };
+  });
+  if (hit) { if (GOALS.every((g, i) => p[i] >= g.n)) { save.worlds.push('canyon'); hit.unlocked = true; } persist(); }
+  return hit;
 }
-export function addCoins(n) { if (n > 0) { save.coins += n; persist(); } }
 
 /* ---------- Bretter: dieselben wie in 2D, als Deck-Bemalung fürs 3D-Brett ---------- */
 export const BOARDS = [
@@ -158,8 +160,8 @@ export function drawBoardPreview(cvs, b) {
 
 /* ---------- Welten ---------- */
 export const WORLDS = [
-  { id: 'tropen', themes: ['mittag', 'abend'], name: 'Tropeninsel', price: 0, desc: 'Palmen, Inseln, Delfine – am Mittag oder im Abendrot.' },
-  { id: 'canyon', themes: ['canyon'], name: 'Canyon', price: 800, desc: 'Rote Felswände, Wasserfälle und wackelige Hängebrücken.' },
+  { id: 'tropen', themes: ['mittag', 'abend'], name: 'Tropeninsel', price: 0, desc: 'Palmen, Inseln und Delfine, am Mittag oder im Abendrot.' },
+  { id: 'canyon', themes: ['canyon'], name: 'Canyon', price: SurfSave.CANYON.price, desc: 'Rote Felswände, Wasserfälle und wackelige Hängebrücken.' },
 ];
 export const worldOf = theme => WORLDS.find(w => w.themes.includes(theme)) || WORLDS[0];
 export const themeUnlocked = theme => save.worlds.includes(worldOf(theme).id);
@@ -190,7 +192,7 @@ function drawWorldThumb(cvs, w) {
 export const POWERS = {
   magnet: { name: 'Münzmagnet', desc: 'Zieht Münzen aus allen Spuren zu dir.', dur: [8, 10, 12, 14.5, 17] },
   shield: { name: 'Schutzblase', desc: 'Fängt einen Aufprall ab.', dur: [10, 13, 16, 19.5, 23] },
-  kite: { name: 'Drachen', desc: 'Hebt dich über alles hinweg – Münzen in der Luft.', dur: [6, 7.5, 9, 10.5, 12] },
+  kite: { name: 'Drachen', desc: 'Hebt dich über alles hinweg, mit Münzen in der Luft.', dur: [6, 7.5, 9, 10.5, 12] },
 };
 const UP_COST = [250, 600, 1200, 2200];
 export const powerDur = k => POWERS[k].dur[Math.min(5, Math.max(1, save.up[k] || 1)) - 1];
@@ -199,24 +201,26 @@ export const powerDur = k => POWERS[k].dur[Math.min(5, Math.max(1, save.up[k] ||
 const $ = id => document.getElementById(id);
 let hooks = {}, tab = 'boards', coinUrl = '';
 const fmt = n => n.toLocaleString('de-DE');
-function toast(text) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = text; document.body.appendChild(t); setTimeout(() => t.remove(), 2300); }
+export function toast(text) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = text; document.body.appendChild(t); setTimeout(() => t.remove(), 2300); }
 function coinImg() { const i = document.createElement('span'); i.className = 'coin'; return i; }
 function priceBtn(price, label) {
   const b = document.createElement('button'); b.className = 'sbtn gold' + (save.coins < price ? ' poor' : '');
   if (label) b.append(label + ' '); b.append(coinImg(), ' ' + fmt(price)); return b;
 }
 function plainBtn(text, cls, disabled) { const b = document.createElement('button'); b.className = 'sbtn ' + cls; b.textContent = text; b.disabled = !!disabled; return b; }
-function tryBuy(price, btn, ok) {
+function tryBuy(price, btn, ok, owned = () => false) {
+  pull(); if (owned()) { render(); hooks.onChange && hooks.onChange(); return; } // in einem anderen Tab schon gekauft
   if (save.coins < price) { hooks.sound.nope(); btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); toast(`Dir fehlen noch ${fmt(price - save.coins)} Münzen.`); return; }
   save.coins -= price; ok(); persist(); hooks.sound.buy(); render(); hooks.onChange && hooks.onChange();
 }
-function card({ prev, title, desc, button, equipped, tag, tagCls, pips, wide }) {
+function card({ prev, title, desc, button, list, equipped, tag, tagCls, pips, wide }) {
   const c = document.createElement('div'); c.className = 'card' + (equipped ? ' equipped' : '') + (wide ? ' wide' : '');
   if (prev) { prev.classList.add('prev'); c.appendChild(prev); }
   if (tag) { const t = document.createElement('span'); t.className = 'tag ' + (tagCls || ''); t.textContent = tag; c.appendChild(t); }
   const h = document.createElement('h3'); h.textContent = title; c.appendChild(h);
   if (pips !== undefined) { const p = document.createElement('div'); p.className = 'pips'; for (let i = 1; i <= 5; i++) { const e = document.createElement('i'); if (i <= pips) e.className = 'on'; p.appendChild(e); } c.appendChild(p); }
   const d = document.createElement('p'); d.textContent = desc; c.appendChild(d);
+  if (list) { const u = document.createElement('ul'); u.className = 'goals'; for (const g of list) { const l = document.createElement('li'); if (g.have >= g.n) l.className = 'done'; const b = document.createElement('b'); b.textContent = `${fmt(g.have)}/${fmt(g.n)}`; l.append(g.t, b); u.appendChild(l); } c.appendChild(u); }
   c.appendChild(button); return c;
 }
 export function render() {
@@ -229,7 +233,7 @@ export function render() {
       let btn;
       if (eq) btn = plainBtn('Im Einsatz', 'leaf', true);
       else if (owned) { btn = plainBtn('Auswählen', 'sea'); btn.onclick = () => { hooks.sound.click(); save.board = b.id; persist(); render(); hooks.onChange(); }; }
-      else { btn = priceBtn(b.price); btn.onclick = () => tryBuy(b.price, btn, () => { save.boards.push(b.id); save.board = b.id; toast(`${b.name} gehört jetzt dir!`); }); }
+      else { btn = priceBtn(b.price); btn.onclick = () => tryBuy(b.price, btn, () => { save.boards.push(b.id); save.board = b.id; toast(`${b.name} gehört jetzt dir!`); }, () => save.boards.includes(b.id)); }
       const cvs = document.createElement('canvas'); cvs.width = 330; cvs.height = 200; drawBoardPreview(cvs, b);
       grid.appendChild(card({ prev: cvs, title: b.name, desc: b.desc, button: btn, equipped: eq, tag: eq ? 'Aktiv' : '' }));
     }
@@ -237,11 +241,13 @@ export function render() {
     WORLDS.forEach(w => {
       const unlocked = save.worlds.includes(w.id), active = w.themes.includes(hooks.theme());
       let btn;
-      if (!unlocked) { btn = priceBtn(w.price, 'Freischalten'); btn.onclick = () => tryBuy(w.price, btn, () => { save.worlds.push(w.id); hooks.selectTheme(w.themes[0]); toast(`${w.name} ist freigeschaltet – viel Spaß!`); }); }
+      const ex = unlocked ? null : expedition(), goals = unlocked ? null : ex ? ex.goals : GOALS.map(g => ({ t: g.t, n: g.n, have: 0 }));
+      if (ex) { btn = plainBtn('Aufgaben surfen', 'sea'); btn.onclick = () => { hooks.sound.click(); hooks.selectTheme('mittag'); closeShop(); }; }
+      else if (!unlocked) { btn = priceBtn(w.price, 'Expedition'); btn.onclick = () => tryBuy(w.price, btn, () => { save.permits.push(w.id); progress(); toast('Expedition gebucht! Jetzt drei Aufgaben in der Tropeninsel.'); }, () => save.worlds.includes(w.id) || save.permits.includes(w.id)); }
       else if (active) btn = plainBtn('Hier surfst du', 'leaf', true);
       else { btn = plainBtn('Hier surfen', 'sea'); btn.onclick = () => { hooks.sound.click(); hooks.selectTheme(w.themes[0]); render(); }; }
       const cvs = document.createElement('canvas'); cvs.width = 450; cvs.height = 250; drawWorldThumb(cvs, w);
-      grid.appendChild(card({ prev: cvs, title: w.name, desc: w.desc, button: btn, equipped: active, wide: true, tag: active ? 'Aktiv' : unlocked ? (w.price ? 'Freigeschaltet' : 'Startwelt') : 'Gesperrt', tagCls: unlocked ? '' : 'lock' }));
+      grid.appendChild(card({ prev: cvs, title: w.name, list: goals, desc: unlocked ? w.desc : w.desc + (ex ? ' Noch offen in der Tropeninsel:' : ' Kaufe die Expedition und erfülle drei Aufgaben in der Tropeninsel:'), button: btn, equipped: active, wide: true, tag: active ? 'Aktiv' : unlocked ? (w.price ? 'Freigeschaltet' : 'Startwelt') : ex ? 'Expedition läuft' : 'Gesperrt', tagCls: unlocked ? '' : 'lock' }));
     });
   } else {
     for (const k of Object.keys(POWERS)) {
@@ -250,16 +256,16 @@ export function render() {
       if (lvl >= 5) btn = plainBtn('Maximal', 'leaf', true);
       else { const price = UP_COST[lvl - 1]; btn = priceBtn(price, 'Stufe ' + (lvl + 1)); btn.onclick = () => tryBuy(price, btn, () => { save.up[k] = lvl + 1; toast(`${pw.name} hält jetzt ${pw.dur[lvl]} s.`); }); }
       const img = document.createElement('img'); img.src = hooks.icons[k]; img.alt = ''; img.className = 'icon';
-      grid.appendChild(card({ prev: img, title: pw.name, desc: `${pw.desc} Dauer: ${String(dur).replace('.', ',')} s${lvl < 5 ? ' → ' + String(pw.dur[lvl]).replace('.', ',') + ' s' : ''}.`, pips: lvl, button: btn }));
+      grid.appendChild(card({ prev: img, title: pw.name, desc: `${pw.desc} Dauer: ${String(dur).replace('.', ',')} s${lvl < 5 ? ', nächste Stufe ' + String(pw.dur[lvl]).replace('.', ',') + ' s' : ''}.`, pips: lvl, button: btn }));
     }
   }
 }
-export function openShop(t) { if (t) tab = t; load(); render(); $('shop').hidden = false; }
+export function openShop(t) { if (t) tab = t; pull(); render(); hooks.onChange && hooks.onChange(); $('shop').hidden = false; }
 export function closeShop() { $('shop').hidden = true; hooks.onClose && hooks.onClose(); }
 export function initShop(h) {
   hooks = h;
   document.querySelectorAll('#shop .tabs button').forEach(b => b.addEventListener('click', () => { hooks.sound.click(); tab = b.dataset.tab; render(); }));
   $('shopBack').addEventListener('click', () => { hooks.sound.click(); closeShop(); });
   // Änderungen aus der 2D-Version (anderer Tab) übernehmen
-  addEventListener('storage', e => { if (e.key === SAVE_KEY) { load(); hooks.onChange(); if (!$('shop').hidden) render(); } });
+  addEventListener('storage', e => { if (e.key === SurfSave.KEY) { pull(); hooks.onChange(); if (!$('shop').hidden) render(); } });
 }
