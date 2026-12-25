@@ -459,7 +459,7 @@ const frondTex = (() => {
   const t = new THREE.CanvasTexture(c); return t;
 })();
 const M_FROND = [toon('#3f9a3a', { map: frondTex, alphaTest: 0.5, side: THREE.DoubleSide }), toon('#5cb848', { map: frondTex, alphaTest: 0.5, side: THREE.DoubleSide })];
-const M_TRUNK = [toon('#9a6b3d'), toon('#7a5230')], M_SAND = toon('#f3d9a0'), M_GRASS = toon('#4fa944'), M_ROCK = toon('#6f7a8a'), M_RROCK = toon('#c25a34'), M_RCAP = toon('#eaa66a'), M_ROCKD = toon('#4d5766');
+const M_TRUNK = [toon('#9a6b3d'), toon('#7a5230')], M_SAND = toon('#f3d9a0'), M_GRASS = toon('#538e48'), M_ROCK = toon('#6f7a8a'), M_RROCK = toon('#c25a34'), M_RCAP = toon('#eaa66a'), M_ROCKD = toon('#4d5766');
 function frondGeo(len, droop) {
   const seg = 8, g = new THREE.PlaneGeometry(0.9, len, 2, seg); g.translate(0, len / 2, 0);
   const p = g.attributes.position;
@@ -496,9 +496,13 @@ function makeIsland(seed) {
   const g = new THREE.Group(), r = rand(5, 9); g.userData.r = r;
   const sand = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 10, 0, TAU, 0, Math.PI / 2), M_SAND); sand.scale.y = 0.16; g.add(sand);
   const grass = new THREE.Mesh(new THREE.SphereGeometry(r * 0.62, 18, 8, 0, TAU, 0, Math.PI / 2), M_GRASS); grass.scale.y = 0.28; grass.position.y = 0.2; g.add(grass);
-  const n = 1 + Math.floor(rand(3)); for (let i = 0; i < n; i++) { const pm = makePalm(rand(5, 7.5), rand(-0.6, 0.6)); pm.position.set(rand(-r * 0.4, r * 0.4), 0.6, rand(-r * 0.4, r * 0.4)); pm.rotation.y = rand(TAU); g.add(pm); }
+  const n = 3 + Math.floor(rand(3)); for (let i = 0; i < n; i++) { const pm = makePalm(rand(5, 7.5), rand(-0.6, 0.6)); pm.position.set(rand(-r * 0.4, r * 0.4), 0.6, rand(-r * 0.4, r * 0.4)); pm.rotation.y = rand(TAU); g.add(pm); }
   for (let i = 0; i < 3; i++) { const rk = makeRockMesh(seed * 10 + i, rand(0.6, 1.3), rand(0.5, 1), rand(0.6, 1.2), true); const a = rand(TAU); rk.position.set(Math.cos(a) * r * 0.85, 0, Math.sin(a) * r * 0.85); g.add(rk); }
-  for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(rand(0.5, 0.9), 8, 6), M_GRASS); b.position.set(rand(-r * 0.5, r * 0.5), 0.5, rand(-r * 0.5, r * 0.5)); g.add(b); }
+  for (let i = 0; i < 10; i++) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(rand(0.65, 1.2), 8, 6).scale(1,.7,1), i%3===0 ? toon('#286b4d') : M_GRASS);
+    const a=rand(TAU), d=rand(r*.25,r*.65);
+    b.position.set(Math.cos(a)*d,.55,Math.sin(a)*d); g.add(b);
+  }
   return g;
 }
 const islands = [];
@@ -510,24 +514,43 @@ function vnoise(x, y) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - i
   return lerp(lerp(hash2(ix, iy), hash2(ix + 1, iy), ux), lerp(hash2(ix, iy + 1), hash2(ix + 1, iy + 1), ux), uy); }
 function fbm2(x, y) { return vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 5, y * 2.1) * 0.3 + vnoise(x * 4.3 + 9, y * 4.3) * 0.15; }
 function makeMountain(R, H, seed) {
-  const g = new THREE.ConeGeometry(R, H, 40, 14, true); g.translate(0, H / 2, 0);
+  // Echte zusammenhängende Insel-Topografie statt einzelner grüner Kegel.
+  // Drei versetzte Gipfel, Felskämme, bewaldete Hänge und ein sanftes Küstenplateau.
+  const g = new THREE.PlaneGeometry(R * 2.5, R * 2.5, 58, 58).rotateX(-Math.PI / 2);
   const p = g.attributes.position, cols = new Float32Array(p.count * 3);
-  const SAND = new THREE.Color('#ead9a2'), J1 = new THREE.Color('#3c9a48'), J2 = new THREE.Color('#2a7a3c'), ROCK = new THREE.Color('#6f8c6c'), c = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), t = y / H, a = Math.atan2(z, x), ca = Math.cos(a), sa = Math.sin(a);
-    const n = fbm2(ca * 1.6 + seed, sa * 1.6 + t * 2.2), ridge = 1 - Math.abs(vnoise(ca * 3 + seed * 2, sa * 3 + t * 5) * 2 - 1);
-    let f = 0.72 + n * 0.55 + ridge * 0.18; if (t < 0.06) f *= 1 + (0.06 - t) * 5; // flacher Fuß
-    p.setXYZ(i, x * f, y * (0.92 + n * 0.16), z * f);
-    const tt = t + (n - 0.5) * 0.18;
-    if (tt < 0.035) c.copy(SAND); else if (tt < 0.62) c.copy(J1).lerp(J2, clamp(n * 1.4 - 0.3, 0, 1)); else c.copy(J2).lerp(ROCK, smooth01((tt - 0.62) / 0.25));
-    cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+  const SAND = new THREE.Color('#d7bc83'), WET = new THREE.Color('#436b67'),
+    J1 = new THREE.Color('#4c805a'), J2 = new THREE.Color('#235845'), LIGHT = new THREE.Color('#789063'),
+    ROCK = new THREE.Color('#766f61'), c = new THREE.Color();
+  const ridgeAngle = seed * 1.71;
+  const ca = Math.cos(ridgeAngle), sa = Math.sin(ridgeAngle);
+  function height(x,z) {
+    const u = x * ca - z * sa, v = x * sa + z * ca;
+    const radial = Math.hypot(u * .93, v * 1.13);
+    const coast = Math.max(0, 1 - radial / 1.14);
+    if (coast <= 0) return 0;
+    const peak = (a,b,rx,rz,h) => h * Math.exp(-((u-a)**2/rx + (v-b)**2/rz));
+    const summits = Math.max(peak(-.24,.08,.23,.18,1),peak(.37,-.13,.14,.21,.76),peak(.02,.43,.20,.16,.58));
+    const erosion = .83 + fbm2(u*5+seed, v*5-seed)*.23 + Math.abs(vnoise(u*8+seed*3,v*8)-.5)*.24;
+    return H * Math.pow(coast,.86) * (summits * 1.16 + .14) * erosion;
   }
-  g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals();
-  return new THREE.Mesh(g, M_MOUNTAIN);
+  for (let i=0;i<p.count;i++) {
+    const x=p.getX(i)/R,z=p.getZ(i)/R, y=height(x,z), t=y/H;
+    p.setY(i,y);
+    const slope = Math.hypot(height(x+.025,z)-height(x-.025,z),height(x,z+.025)-height(x,z-.025))/(R*.05);
+    const n=fbm2(x*19+seed,z*19-seed), patches=fbm2(x*6-seed,z*6+seed);
+    if (y<2.8) c.copy(WET);
+    else if(y<5.5) c.copy(SAND).lerp(J1,smooth01((y-3.1)/2.4));
+    else c.copy(J2).lerp(J1,n*.8).lerp(LIGHT, smooth01((patches-.46)*2)*.40);
+    c.lerp(ROCK, smooth01((slope-.65)/.85)*smooth01((t-.05)/.33)*.76);
+    cols.set([c.r,c.g,c.b],i*3);
+  }
+  g.setAttribute('color',new THREE.BufferAttribute(cols,3));
+  g.computeVertexNormals();
+  return new THREE.Mesh(g,M_MOUNTAIN);
 }
 // Berge bekommen eigenen, weiteren Dunst: sie tauchen weit vorn aus dem Dunst auf und ziehen seitlich vorbei
-const mountainHaze = { uHN: { value: 180 }, uHF: { value: 1500 }, uHMax: { value: 0.82 } };
-const M_MOUNTAIN = toon('#ffffff', { vertexColors: true });
+const mountainHaze = { uHN: { value: 95 }, uHF: { value: 850 }, uHMax: { value: 0.9 } };
+const M_MOUNTAIN = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true });
 M_MOUNTAIN.onBeforeCompile = sh => {
   Object.assign(sh.uniforms, mountainHaze);
   sh.fragmentShader = 'uniform float uHN, uHF, uHMax;\n' + sh.fragmentShader.replace('#include <fog_fragment>',
