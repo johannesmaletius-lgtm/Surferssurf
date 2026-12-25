@@ -20,9 +20,48 @@ const BOT = () => { window.bot = (max, until) => {
     g.step(1 / 60); if (until && until()) return 'ziel';
   }
   return g.state; }; };
+const launch = () => chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+async function isolatedChecks(URL0) {
+  // Start cold in a separate process: no previous pages competing for software WebGL or memory.
+  const browser = await launch();
+  try {
+    const make = async () => {
+      const ctx = await browser.newContext({viewport:{width:1024,height:640}});
+      await ctx.route(/fonts\.g/, r => r.abort());
+      const page = await ctx.newPage(); page.setDefaultTimeout(120000);
+      const errors = [];
+      page.on('pageerror', e => errors.push(e.message));
+      page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      const ready = async () => {
+        await page.waitForFunction(() => window.surf3d || document.getElementById('retry')?.hidden === false, null, {timeout:120000});
+        if (!await page.evaluate(() => !!window.surf3d)) throw new Error('3D start failed: '+await page.locator('#loadText').textContent()+' '+errors.join(' | '));
+      };
+      return {ctx,page,ready};
+    };
+    const t = await make();
+    await t.page.goto(URL0 + '?2d&q=0&test');
+    await t.ready();
+    ok('Testmodus: nur Testspielstand', await t.page.evaluate(() => { surf3d.Shop.addCoins(10000); return localStorage.getItem('surfersSurf.web.v1') === null && JSON.parse(localStorage.getItem('surfersSurf.web.v1.test')).coins === 10000; }));
+    await t.ctx.close();
+
+    const o = await make();
+    await o.page.goto(URL0 + '?2d&q=0'); await o.ready();
+    await o.page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
+    await o.page.waitForFunction(async () => (await (await caches.open('surfers-surf-v5-3d')).keys()).length >= 16, null, {timeout:120000});
+    await o.page.reload(); await o.ready(); await o.ctx.setOffline(true);
+    server.closeAllConnections(); await new Promise(r => server.close(r));
+    await o.page.goto(URL0 + '3d/?q=0'); await o.ready(); ok('offline: 3D startet', true);
+    ok('offline: fehlendes Skript ist ein Fehler', await o.page.evaluate(() => fetch('/3d/gibtsnicht.js').then(() => false, () => true)));
+    await o.page.goto(URL0 + 'gibtsnicht/'); await o.ready(); ok('offline: unbekannte Seite öffnet 3D', new URL(o.page.url()).pathname === '/3d/');
+    await o.ctx.close(); await new Promise(r => server.listen(new URL(URL0).port, r));
+  } finally { await browser.close(); }
+}
+
 (async () => {
   await new Promise(r => server.listen(0, r)); const URL0 = `http://127.0.0.1:${server.address().port}/`;
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), only = process.env.ONLY;
+  const only = process.env.ONLY;
+  if (only === 'isolated') { await isolatedChecks(URL0); server.close(); console.log(bad ? `${bad} Fehler` : 'Alles in Ordnung'); process.exit(bad ? 1 : 0); }
+  const browser = await launch();
   for (const [name, view] of [['rechner', { viewport: { width: 1280, height: 720 } }], ['handy', { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }], ['quer', { viewport: { width: 780, height: 360 }, hasTouch: true, isMobile: true }]]) {
     if (only && only !== name) continue;
     const ctx = await browser.newContext(view), errors = []; await ctx.route(/fonts\.g/, r => r.abort()); await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL0 }).catch(() => {});
@@ -74,15 +113,11 @@ const BOT = () => { window.bot = (max, until) => {
       const before = (await store()).coins, mid = await page.evaluate(() => { surf3d.start(); surf3d.pw.grace = 1e9; for (let i = 0; i < 1500; i++) surf3d.step(1 / 60); return surf3d.collected().runCoins; }); await page.goto(URL0 + '?2d&q=0'); await page.waitForFunction(() => window.surf3d); ok('Seite verlassen mitten im Lauf: Münzen da', (await store()).coins >= before + mid, `${before}+${mid}`);
       // kaputter Spielstand und Testmodus
       for (const raw of ['{kaputt', '{"coins":"x","up":{"magnet":99},"worlds":null,"boards":5,"chal":[]}']) { for (const u of ['?2d&q=0', '3d/?q=0']) { await page.evaluate(raw => { onpagehide = null; localStorage.setItem('surfersSurf.web.v1', raw); }, raw); const e0 = errors.length; await page.addInitScript(raw => { if (sessionStorage.x !== raw + location.pathname) { sessionStorage.x = raw + location.pathname; localStorage.setItem('surfersSurf.web.v1', raw); } }, raw); await page.goto(URL0 + u); await page.waitForFunction(() => window.surf3d); await page.click('#shopBtn'); ok(`kaputter Stand startet (${u.slice(0, 4)})`, errors.length === e0); } }
-      const p3 = await (await browser.newContext()).newPage(); await p3.goto(URL0 + '?2d&q=0&test'); await p3.waitForFunction(() => window.surf3d); ok('Testmodus: nur Testspielstand', await p3.evaluate(() => { surf3d.Shop.addCoins(10000); return localStorage.getItem('surfersSurf.web.v1') === null && JSON.parse(localStorage.getItem('surfersSurf.web.v1.test')).coins === 10000; }));
-      // Service Worker: offline spielbar, fehlende Dateien bekommen keine HTML-Seite
-      const cx = await browser.newContext(), p4 = await cx.newPage(); await p4.goto(URL0 + '?2d&q=0'); await p4.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; }); await p4.waitForFunction(async () => (await (await caches.open('surfers-surf-v5-3d')).keys()).length >= 16); await p4.reload(); await cx.setOffline(true); server.closeAllConnections(); await new Promise(r => server.close(r));
-      await p4.goto(URL0 + '3d/?q=0'); await p4.waitForFunction(() => window.surf3d, null, { timeout: 120000 }); ok('offline: 3D startet', true); ok('offline: fehlendes Skript ist ein Fehler', await p4.evaluate(() => fetch('/3d/gibtsnicht.js').then(() => false, () => true))); await p4.goto(URL0 + 'gibtsnicht/'); await p4.waitForFunction(() => window.surf3d); ok('offline: unbekannte Seite öffnet 3D', new URL(p4.url()).pathname === '/3d/'); await new Promise(r => server.listen(new URL(URL0).port, r));
     } else { // Wischen
       await page.click('#again'); await page.evaluate(() => { surf3d.freeze = true; }); const swipe = (dx, dy) => page.evaluate(([dx, dy]) => { const c = document.querySelector('#c'), ev = (t, x, y) => c.dispatchEvent(new PointerEvent(t, { pointerId: 5, clientX: x, clientY: y, bubbles: true })); ev('pointerdown', 180, 180); ev('pointermove', 180 + dx, 180 + dy); ev('pointerup', 180 + dx, 180 + dy); return [surf3d.P.lane, surf3d.P.air]; }, [dx, dy]);
       const a = await swipe(80, 0), b = await swipe(0, -80); ok(`${name} 3D: Wischen`, a[0] === 1 && b[1] === true);
     }
     ok(`${name}: keine Seitenfehler`, errors.length === 0, errors.slice(0, 4).join(' | ')); await ctx.close();
   }
-  await browser.close(); server.close(); console.log(bad ? `${bad} Fehler` : 'Alles in Ordnung'); process.exit(bad ? 1 : 0);
+  await browser.close(); if (!only) await isolatedChecks(URL0); server.close(); console.log(bad ? `${bad} Fehler` : 'Alles in Ordnung'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

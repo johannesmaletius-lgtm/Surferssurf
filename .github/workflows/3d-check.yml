@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        view: [rechner, handy, quer]
+        view: [rechner, handy, quer, isolated]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
