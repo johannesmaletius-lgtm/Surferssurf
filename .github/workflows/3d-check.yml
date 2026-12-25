@@ -1,0 +1,38 @@
+name: Surfers Surf 3D check
+on:
+  push:
+    branches: ['james/surf-3d-*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.mjs
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [rechner, handy, quer]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/browser.cjs screenshots
+        env:
+          ONLY: ${{ matrix.view }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.view }}
+          path: screenshots/

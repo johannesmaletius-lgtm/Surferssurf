@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Surfers Surf 3D</title>
+<title>Surfers Surf</title>
 <meta name="theme-color" content="#0b5f86">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -13,10 +13,6 @@
 <link rel="apple-touch-icon" href="../icons/icon-192.png">
 <link rel="icon" href="../icons/icon-192.png">
 <script>
-// ohne WebGL geht 3D nicht: zurück zur 2D-Version
-(() => { let ok = false; try { const c = document.createElement('canvas'); ok = !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) {}
-  try { localStorage.setItem('surfersSurf.mode', ok ? '3d' : '2d'); } catch (e) {}
-  if (!ok) location.replace('../?2d'); })();
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(() => {}));
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -57,11 +53,6 @@ a.link{color:#bff4ff;font-weight:600}
 .worlds{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.wbtn{font:600 clamp(15px,2.2vmin,19px)/1 var(--ui);color:#fff;background:rgba(13,42,74,.6);border:2px solid rgba(255,255,255,.3);border-radius:999px;padding:.5em 1em;cursor:pointer}
 .wbtn.on{background:#ffd23f;color:#0d2a4a;border-color:#0d2a4a;box-shadow:0 3px 0 #0d2a4a}
 .best{font:600 clamp(16px,2.4vmin,22px)/1 var(--ui);color:#fff3b0}
-.mode-switch{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:rgba(10,22,38,.62);border:3px solid var(--ink);box-shadow:0 4px 0 var(--ink)}
-.mode-switch a,.mode-switch span{display:block;min-width:3.2em;text-align:center;padding:.36em .9em .26em;border-radius:999px;font:400 clamp(18px,2.8vmin,26px)/1 var(--display);letter-spacing:.04em;color:#fff;text-decoration:none;text-shadow:0 2px 0 var(--ink)}
-.mode-switch a{opacity:.8}.mode-switch a:hover{opacity:1;background:rgba(255,255,255,.12)}
-.mode-switch .on{background:linear-gradient(#5fd0f2,#1b8fd6);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}
-.mode-switch small{font:600 .55em/1 var(--ui);letter-spacing:0;display:block;margin-top:.2em;opacity:.85;text-shadow:none}
 .big{font:400 clamp(30px,6vmin,60px)/1 var(--display);text-shadow:0 4px 0 var(--ink)}
 
 .wbtn .pr:not(:empty){margin-left:.4em;font-size:.85em;opacity:.95}
@@ -126,7 +117,7 @@ a.link{color:#bff4ff;font-weight:600}
 .result-meter{height:8px;overflow:hidden;background:#081e32;border-radius:10px;margin-bottom:16px;box-shadow:inset 0 1px 3px #0005}.result-meter span{display:block;height:100%;border-radius:10px;background:linear-gradient(90deg,#57c2e9,#8ce6d0);transform-origin:left center;animation:resultMeter .55s .12s both}
 @keyframes resultMeter{from{transform:scaleX(0)}}
 .result-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.result-actions .btn{width:100%;min-height:44px;font-size:clamp(17px,3.8vmin,23px);padding:10px 7px;border-width:3px;border-radius:13px}.result-actions #again{grid-column:span 2;font-size:clamp(24px,5vmin,32px);min-height:52px}
-.result-actions .btn:focus-visible,.wbtn:focus-visible,.mode-switch a:focus-visible{outline:3px solid #fff4ba;outline-offset:3px}
+.result-actions .btn:focus-visible,.wbtn:focus-visible{outline:3px solid #fff4ba;outline-offset:3px}
 .result-version{display:block;text-align:center;margin:15px auto 0;font:500 13px/1.3 var(--ui);color:#abdce6}
 .run-target{font:600 11px/1.2 var(--ui);background:#0d2a4ad9;border:1px solid #ffffff30;color:#d9f3ff;border-radius:12px;padding:6px 10px;max-width:145px}.run-target b{display:block;font:700 13px/1.2 var(--ui);margin-top:3px;color:#ffe5a0}
 .start-guide{display:flex;gap:6px;max-width:100%;flex-wrap:wrap;justify-content:center}.guide-chip{display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:12px;border:1px solid #ffffff40;background:#082c43ad;color:#e8f9ff;font:600 12px/1.2 var(--ui);box-shadow:0 2px 6px #0002}.guide-chip b{color:#ffe28c;font-weight:700}
@@ -143,6 +134,39 @@ a.link{color:#bff4ff;font-weight:600}
   .result-panel{width:min(720px,100%);columns:2;column-gap:24px}.result-panel>*{break-inside:avoid}.result-target{break-before:column;margin-top:4px}.hazard-hint{bottom:auto;top:14px}}
 @media(max-width:360px){.result-stat{padding:8px 5px}.result-stat dd{font-size:14px}.result-head{font-size:10px}.result-badge{padding:5px 7px}.guide-chip{padding:5px 6px;font-size:11px}}
 @media(prefers-reduced-motion:reduce){.result-panel,.result-meter span{animation:none}}
+
+/* Surf Club: das echte 3D-Panorama bleibt die Hauptattraktion. */
+#start{padding:clamp(24px,6vw,86px);align-items:flex-start;text-align:left;background:linear-gradient(90deg,rgba(3,29,44,.94),rgba(4,39,55,.74) 27%,rgba(4,39,55,.08) 64%,transparent 100%),linear-gradient(0deg,#082d4059,transparent 46%);overflow:auto;justify-content:safe center}
+.start-content{width:min(440px,100%);display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.eyebrow{display:flex;align-items:center;gap:10px;font:700 12px/1 var(--ui);letter-spacing:.24em;color:#9be7e5}
+.eyebrow span{width:26px;height:7px;display:inline-block;background:linear-gradient(120deg,#fde4a1,#f9a35a);border-radius:100% 30% 100% 30%;transform:rotate(-12deg)}
+#start h1{font:800 clamp(53px,8vw,112px)/.86 var(--ui);letter-spacing:-.06em;text-shadow:0 6px 26px #002b4599;color:#fff4dc}
+.title-dot{color:#feaf67}
+#start .lead{max-width:28em;font-size:clamp(15px,2.1vmin,19px);line-height:1.55;color:#c9e6e5;text-shadow:none}
+#start .worlds{justify-content:flex-start;gap:7px;max-width:420px}
+#start .wbtn{font:600 14px/1.2 var(--ui);border:1px solid #a6e7ea44;padding:.75em .85em;border-radius:12px;background:#082c3e9c}
+#start .wbtn.on{color:#102f3a;background:#b9ebdf;border:1px solid #b9ebdf;box-shadow:none}
+#start .wbtn.lock{color:#ffe0a2;border-style:dashed}
+#start .start-guide{justify-content:flex-start;gap:5px}
+#start .guide-chip{background:#102e3a8a;border-color:#a6e7ea25;padding:6px 7px;font-size:11px}
+#start #go{display:flex;align-items:center;justify-content:space-between;width:min(340px,100%);border:0;border-radius:15px;background:linear-gradient(120deg,#ffdfa5,#ffb66d);color:#173b40;box-shadow:0 8px 26px #071f37a6;text-shadow:none;font:700 25px/1 var(--ui);padding:16px 21px;min-height:56px}
+#start #go span{font-size:35px;line-height:.7}
+#start #shopBtn{font:600 15px/1 var(--ui);border:1px solid #bbf1f16b;border-radius:12px;padding:12px 18px;background:#123d4cbd;box-shadow:none;text-shadow:none}
+#start .hint{font-size:12px;color:#b9dbe0;line-height:1.45;text-shadow:none}
+#start .best:empty{display:none}
+#start .best{font-size:15px}
+#start .textbtn{padding:8px 0;margin:0}
+.btn:focus-visible,.wbtn:focus-visible,.snd:focus-visible,.textbtn:focus-visible{outline:3px solid #fff3b7;outline-offset:3px}
+#loading{z-index:100;background:#062d40;gap:13px}
+#loading h2{margin:0;font:700 clamp(24px,5vw,36px)/1.2 var(--ui)}
+.loading-mark{width:60px;height:60px;border-radius:50%;border:5px solid #8ceadc40;border-top-color:#8ceadc;animation:swirl 1.2s linear infinite}
+.loading-mark[hidden],#retry[hidden]{display:none}
+@keyframes swirl{to{transform:rotate(360deg)}}
+@media(min-width:701px) and (max-height:620px){#start{padding:50px 38px 18px}.start-content{gap:9px}#start h1{font-size:clamp(48px,7vw,72px);line-height:.93}.title-break{display:none}#start .lead{font-size:14px}#start .start-guide{display:none}}
+@media(max-width:700px){#start{justify-content:flex-end;align-items:center;padding:calc(env(safe-area-inset-top) + 60px) 20px max(20px,env(safe-area-inset-bottom));background:linear-gradient(0deg,#062a3eea,#062a3e99 42%,transparent 79%)}.start-content{align-items:center;text-align:center;gap:10px}#start h1{font-size:clamp(47px,12vw,76px)}.title-break{display:none}#start .worlds,#start .start-guide{justify-content:center}#start .lead{font-size:14px}#start .hint{font-size:11px}#start .start-guide{display:none}}
+@media(max-height:520px) and (orientation:landscape){#start{padding:15px 20px 15px 65px;align-items:flex-start;justify-content:safe center;background:linear-gradient(90deg,#062a3eee,#062a3e9f 43%,transparent 75%)}.start-content{align-items:flex-start;text-align:left;gap:7px;width:min(420px,63vw)}#start h1{font-size:43px}#start .lead,#start .hint,#start .start-guide{display:none}#start #go{min-height:44px;padding:10px 15px;font-size:20px}#start .wbtn{font-size:12px;padding:.55em .65em}#start .eyebrow{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.loading-mark{animation:none}}
+
 </style>
 </head>
 <body>
@@ -156,22 +180,24 @@ a.link{color:#bff4ff;font-weight:600}
   <div class="run-target" id="runTarget" aria-label="Nächstes Streckenziel">Nächstes Ziel<b>100 m</b></div>
   <div id="hazardHint" class="hazard-hint" hidden><b id="hazardAction"></b><span id="hazardText"></span></div>
 </div>
-<div class="screen" id="start">
-  <h1>Surfers Surf<small>3D</small></h1>
-  <div class="mode-switch" role="group" aria-label="Version wählen"><a href="../" class="to2d">2D<small>Klassisch</small></a><span class="on" aria-current="true">3D<small>Neu</small></span></div>
-  <p>Fang die nächste Welle. Weich aus, sammle Münzen und knack deinen Rekord.</p>
+<div class="screen" id="start" hidden>
+  <div class="start-content">
+  <div class="eyebrow"><span></span> OCEAN RUNNER</div>
+  <h1>Surfers<br class="title-break"> Surf<span class="title-dot">.</span></h1>
+  <p class="lead">Salz auf der Haut. Wind im Haar. Wie weit trägt dich die nächste Welle?</p>
   <div class="start-guide" aria-label="Hindernisse und Steuerung"><span class="guide-chip">Felsen <b>ausweichen</b></span><span class="guide-chip">Treibholz <b>springen</b></span><span class="guide-chip">Stege <b>ducken</b></span></div>
   <div class="worlds"><button class="wbtn" data-w="mittag">☀️ Mittag<span class="pr"></span></button><button class="wbtn" data-w="abend">🌅 Abend<span class="pr"></span></button><button class="wbtn" data-w="canyon">🏜️ Canyon<span class="pr"></span></button><button class="wbtn" id="dayBtn">📅 Tagesstrecke</button></div>
-  <button class="btn" id="go">Los!</button>
-  <div class="menu-row"><button class="btn sea" id="shopBtn">🛒 Shop</button><div class="pill bankpill"><span class="coin"></span><span id="bank">0</span></div></div>
+  <button class="btn" id="go">Welle reiten <span aria-hidden="true">›</span></button>
+  <div class="menu-row"><button class="btn sea" id="shopBtn">Surfshop</button><div class="pill bankpill"><span class="coin"></span><span id="bank">0</span></div></div>
   <p class="best" id="best"></p>
   <p class="stale" id="stale" hidden>Dieser Link stammt aus einer anderen Spielversion. Die Strecke kann abweichen.</p>
   <button class="textbtn" id="practice" hidden>Einstieg nochmal üben</button>
   <p class="hint">Pfeiltasten / WASD · Leertaste springt · auf dem Handy wischen</p>
+  </div>
 </div>
 <div class="screen result-screen" id="over" hidden aria-labelledby="overText">
   <article class="result-panel">
-    <div class="result-head"><span id="resultWorld">Tropeninsel · 3D</span><span id="resultBadge" class="result-badge" hidden>Neuer Rekord</span></div>
+    <div class="result-head"><span id="resultWorld">Tropeninsel</span><span id="resultBadge" class="result-badge" hidden>Neuer Rekord</span></div>
     <h2 id="overText">Wipeout!</h2>
     <div class="result-distance"><strong id="resultDist">0</strong><span>m</span></div>
     <dl class="result-stats">
@@ -184,7 +210,6 @@ a.link{color:#bff4ff;font-weight:600}
     <div class="result-meter" id="resultMeter" role="progressbar" aria-label="Fortschritt zum nächsten Streckenziel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="resultFill" style="width:0%"></span></div>
     <p class="result-exp" id="resultExp" hidden></p>
     <div class="result-actions"><button class="btn" id="again">Nochmal!</button><button class="btn sea" id="shareDay" hidden>Freunde herausfordern</button><button class="btn sea" id="overMenu">Zum Start</button><button class="btn sea" id="overShop">Shop</button></div>
-    <a class="result-version to2d" href="../">Zur 2D-Version</a>
   </article>
 </div>
 <div class="screen shop-screen" id="shop" hidden>
@@ -208,6 +233,24 @@ a.link{color:#bff4ff;font-weight:600}
   <button class="btn sea" id="quit">Zum Start</button>
 </div>
 <script src="../spielstand.js"></script>
-<script type="module" src="./main.js"></script>
+<div class="screen" id="loading" role="status"><div class="loading-mark" aria-hidden="true"></div><h2>Die Welle kommt …</h2><p id="loadText">Spiel wird vorbereitet.</p><button class="btn sea" id="retry" hidden>Erneut versuchen</button></div>
+<script type="module">
+const loading = document.getElementById('loading'), msg = document.getElementById('loadText');
+try {
+  const probe = document.createElement('canvas'), gl = probe.getContext('webgl2');
+  if (!gl) throw new Error('WebGL2');
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  await import('./main.js');
+  loading.hidden = true;
+  document.getElementById('start').hidden = false;
+} catch (error) {
+  console.error(error);
+  loading.querySelector('h2').textContent = 'Die Welle wartet';
+  loading.querySelector('.loading-mark').hidden = true;
+  msg.textContent = error.message === 'WebGL2' ? 'Dieses Spiel benötigt WebGL 2. Bitte öffne es in einem aktuellen Browser mit aktivierter Hardwarebeschleunigung.' : 'Das Spiel konnte nicht geladen werden. Bitte überprüfe deine Verbindung und lade es erneut.';
+  const retry = document.getElementById('retry');
+  retry.hidden = false; retry.onclick = () => location.reload();
+}
+</script>
 </body>
 </html>

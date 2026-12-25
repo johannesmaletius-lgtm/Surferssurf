@@ -4,12 +4,15 @@ Endless Runner auf der Welle im weichen Cartoon-Look: ausweichen, springen, durc
 
 Spielen: https://johannesmaletius-lgtm.github.io/Surferssurf/
 
-Die Web-App enthält zwei Versionen – im Startbildschirm oben über den Umschalter **2D | 3D** wählen.
-Die zuletzt gewählte Version öffnet sich beim nächsten Start wieder (`?2d` erzwingt 2D).
-Auf dem Handy über „Zum Home-Bildschirm“ installierbar (`manifest.webmanifest`, `sw.js` lädt immer die neueste
-Version und funktioniert auch offline).
+Surfers Surf ist jetzt vollständig dreidimensional. Der bisherige Link zur Startseite leitet
+direkt auf die 3D-Version weiter, auch alte Links mit `?2d`. WebGL 2 ist erforderlich.
+Münzen, gekaufte Bretter, Power-Ups und Canyon-Fortschritt bleiben im bisherigen Speicher erhalten.
+Alte 2D-Rekorde bleiben gespeichert, werden aber nicht als 3D-Rekorde gewertet.
 
-## 3D-Version
+Auf dem Handy über „Zum Home-Bildschirm“ installierbar; die Web-App lädt zunächst aus dem Netz
+und funktioniert nach einem vollständigen Start auch offline.
+
+## Spiel
 
 Echte 3D-Wellen, Licht und Kielwasser mit [Three.js](https://threejs.org/) (MIT-Lizenz):
 https://johannesmaletius-lgtm.github.io/Surferssurf/3d/
@@ -27,12 +30,11 @@ https://johannesmaletius-lgtm.github.io/Surferssurf/3d/
   (Knie/Ellbogen knicken nicht ein, Haare, Hosensaum, Lider)
 - `3d/tools/build-surfer.mjs` – baut das Modell aus weichen Grundformen (einmalig `npm i meshoptimizer` in `3d/tools`,
   dann `node build-surfer.mjs`; `STEP=0.008` für eine schnelle Vorschau, `TRIS=…` für mehr/weniger Dreiecke)
-- `3d/shop.js` – Shop mit Brettern (alle 9 aus 2D als Deck-Bemalung), Welten und Power-Up-Stufen. Canyon wie in 2D:
-  Expedition für 800 Münzen, dann drei Aufgaben in der Tropeninsel; der Fortschritt gilt in beiden Versionen
+- `3d/shop.js` – Shop mit neun Brettern, Welten und Power-Up-Stufen. Canyon:
+  Expedition für 800 Münzen, dann drei Aufgaben in der Tropeninsel
 - `3d/track.js` – Streckenregeln ohne Grafik: Tempo, Maße, Muster und Abstände, Tagesstrecke. Gleicher Startwert ergibt
   dieselbe Strecke. Bei geänderten Mustern `TRACK_VERSION` erhöhen
-- `spielstand.js` – gemeinsamer Spielstand für 2D und 3D: prüft kaputte Werte und führt Münzen und Käufe aus beiden
-  Versionen und mehreren Tabs zusammen
+- `spielstand.js` – stabiler Spielstand: prüft kaputte Werte und führt Münzen und Käufe mehrerer Tabs zusammen
 - `3d/sound.js` – Ton per WebAudio (Meer, Wind, Musik, Effekte), aus dem 2D-Spiel übernommen
 - `3d/vendor/three.min.js` – Three.js samt Zusatzmodulen in einer Datei, Lizenz in `3d/vendor/LICENSE-three.txt`
 - `3d/tools/vendor-entry.js` – so wird die Vendor-Datei neu gebaut (Anleitung steht oben in der Datei)
@@ -51,6 +53,12 @@ Tagesstrecke: jeden Tag eine feste Strecke mit gleicher Ausrüstung für alle. �
 Münzen: geprägte Goldtaler mit Glanzstreif; eingesammelt hüpfen sie über den Kopf, blitzen auf und fliegen in den Zähler.
 Ein Wisch wechselt genau eine Spur (zurückwischen geht ohne Absetzen).
 
+Wasser und Fahrgefühl: helle, durchscheinende Wellenkämme, Flachwasser-Lichtreflexe,
+bewegte Brandung und ein der Wasserfläche folgender Kontaktschatten. Die schmalere Kielwelle zeichnet
+die gefahrene Linie nach, die Gischt richtet sich nach Tempo und Schräglage, ohne von der Bildrate abzuhängen.
+Die Kamera bleibt ruhig, wenn die Systemeinstellung „Bewegung reduzieren“ aktiv ist.
+Das Startmenü lässt das laufende 3D-Panorama sichtbar, anstatt es zu verdecken.
+
 Flüssig auch auf älteren Geräten: Die Grafik stellt sich selbst ein (Stufe 2 mit Leuchten, 1 ohne, 0 zusätzlich mit
 einfacheren Shadern und weniger Partikeln, dazu die Auflösung). Statische Teile sind zu wenigen Zeichenaufrufen
 zusammengefasst, Shader werden beim Laden vorbereitet. `?q=0`, `?q=1` oder `?q=2` legt die Stufe fest.
@@ -61,12 +69,12 @@ Lokal testen: im Projektordner `python3 -m http.server` starten und `http://loca
 ## Tests
 
 - `node --test tests/*.mjs` – Spielstand und Strecken: sucht für 150 Startwerte je Karte einen Weg mit Zeitpuffer (`SEEDS=1000` für mehr)
-- `NODE_PATH="$(npm root -g)" node tests/browser.cjs [bildordner]` – spielt 2D und 3D im Browser (Rechner, Handy hoch und quer), braucht Playwright
+- `NODE_PATH="$(npm root -g)" node tests/browser.cjs [bildordner]` – spielt die 3D-Version im Browser (Rechner, Handy hoch und quer), braucht Playwright
 
 ## Test-Schalter
 
-- `?test` – Testmodus in 2D und 3D mit eigenem Spielstand; nur hier gibt es in den 2D-Einstellungen +1.000 und +10.000 Münzen
+- `?test` – Testmodus mit eigenem Spielstand
 
 - `?nofx` – WebGL-Nachbearbeitung aus
 - `?fx` – Nachbearbeitung erzwingen, auch bei Software-Grafik
-- `?nosave` – (2D und 3D) Spielstand wird nicht gespeichert
+- `?nosave` – Spielstand wird nicht gespeichert

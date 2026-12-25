@@ -33,12 +33,14 @@ renderer.toneMappingExposure = 1.0;
 
 /* ---------- Qualitätsstufen: Leuchten, Auflösung, Shader-Details passen sich dem Gerät an ----------
    Stufe 2: mit Leuchten (Nachbearbeitung) · 1: direkt gezeichnet · 0: zusätzlich einfachere Shader, weniger Partikel */
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 const COARSE = matchMedia('(pointer: coarse)').matches;
 const MAX_DPR = Math.min(window.devicePixelRatio || 1, 2);
 const GPU_NAME = (() => { try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''; } catch (e) { return ''; } })();
 const SOFTWARE_GL = /swiftshader|llvmpipe|software|basic render/i.test(GPU_NAME);
 const WEAK = SOFTWARE_GL || (navigator.deviceMemory && navigator.deviceMemory <= 3) || (COARSE && (navigator.hardwareConcurrency || 8) <= 4) || /Mali-[GT][0-7]\d\b|Adreno \(TM\) [3-5]\d\d|PowerVR/i.test(GPU_NAME);
-const LADDER = (SOFTWARE_GL ? [[0, 0.7], [0, 0.85], [0, 1]] : []).concat([[0, 1.25], [0, 1.5], [1, 1.5], [1, 1.75], [1, 2], [2, 2]]) // bei Ruckeln zuerst Effekte sparen, Auflösung bleibt HD.map(([t, d]) => [t, Math.min(d, Math.max(1, MAX_DPR))])
+const LADDER = (SOFTWARE_GL ? [[0, 0.7], [0, 0.85], [0, 1]] : []).concat([[0, 1.25], [0, 1.5], [1, 1.5], [1, 1.75], [1, 2], [2, 2]])
+  .map(([t, d]) => [t, Math.min(d, Math.max(1, MAX_DPR))]) // native Auflösung nicht überschreiten
   .filter((l, i, a) => i === 0 || l[0] !== a[i - 1][0] || l[1] !== a[i - 1][1]);
 const levelFor = (t, d) => { let best = 0; LADDER.forEach(([lt, ld], i) => { if (lt <= t && ld <= d + 1e-6) best = i; }); return best; };
 let qLevel = QUERY.has('q') ? levelFor(+QUERY.get('q'), MAX_DPR) : WEAK ? levelFor(0, 1.25) : COARSE ? levelFor(1, MAX_DPR) : levelFor(2, MAX_DPR);
@@ -76,7 +78,7 @@ const skyMat = new THREE.ShaderMaterial({
       col += uSunCol * (pow(sd, 1400.) * 8. + pow(sd, 24.) * .22 + pow(sd, 4.) * .07);
       // warmes Glühen am Horizont in Richtung Sonne (Abendstimmung)
       float az = max(dot(normalize(vec3(d.x, 0., d.z) + 1e-4), normalize(vec3(uSun.x, 0., uSun.z) + 1e-4)), 0.);
-      col += uSunCol * pow(az, 3.) * smoothstep(.4, 0., h) * uGlow;
+      col += uSunCol * pow(az, 3.) * (1. - smoothstep(0., .4, h)) * uGlow;
       vec2 uv = d.xz / max(h + .08, .06) * .55 + vec2(uTime * .004, 0.);
       float c = fbm(uv * 1.3);
       float cm = smoothstep(.58, .74, c) * smoothstep(.0, .2, h);
@@ -87,7 +89,7 @@ const skyMat = new THREE.ShaderMaterial({
       #endif
       vec3 cc = mix(uCloud * 1.02, mix(uHorizon, uZenith, .25) * 1.02, shade * .55) + uSunCol * pow(sd, 6.) * .25 + uSunCol * pow(az, 4.) * uGlow * .3 * (1. - shade);
       col = mix(col, cc, cm * .9);
-      col = mix(col, uHorizon, smoothstep(.06, -.02, h));
+      col = mix(col, uHorizon, (1. - smoothstep(-.02, .06, h)));
       gl_FragColor = vec4(col, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -189,7 +191,7 @@ const waterMat = new THREE.ShaderMaterial({
       gl_Position = projectionMatrix * viewMatrix * wp;
     }`,
   fragmentShader: /* glsl */`
-    uniform float uTime; uniform vec3 uCam, uSun, uDeep, uShallow, uSss, uZenith, uHorizon, uSunCol, uLagoon, uSand; uniform float uSpec, uCanyon; uniform vec4 uW[6]; uniform float uQ[6]; uniform float uC[6]; uniform vec4 uIsl[12];
+    uniform float uTime; uniform vec3 uCam, uSun, uDeep, uShallow, uSss, uZenith, uHorizon, uSunCol, uLagoon, uSand; uniform float uSpec, uCanyon; uniform vec4 uWake; uniform vec4 uW[6]; uniform float uQ[6]; uniform float uC[6]; uniform vec4 uIsl[12];
     varying vec3 vWorld; varying float vH;
     // Hash ohne sin(): bleibt auch bei großen Koordinaten (weit gefahren) stabil
     float hash(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -206,19 +208,28 @@ const waterMat = new THREE.ShaderMaterial({
       float near = 1. - smoothstep(8., 40., length(vWorld - uCam));
       #ifndef LOWQ
       vec2 q = xz * 1.7 + vec2(uTime * .35, uTime * .8);
-      n.xz += (vec2(noise(q), noise(q + 17.3)) - .5) * .12 * near;
+      // Gegensinnige kurze Wellen erzeugen weiche, bewegte Lichtbänder.
+      float r1 = sin(xz.y * 1.9 + xz.x * .7 - uTime * 1.1 + noise(q * .45) * 2.4);
+      float r2 = sin(xz.x * 2.4 - xz.y * .38 + uTime * .85);
+      n.xz += (vec2(r2, r1) * .055 + (vec2(noise(q), noise(q + 17.3)) - .5) * .065) * near;
       #endif
       n = normalize(n);
       vec3 V = normalize(uCam - vWorld);
       float ndv = max(dot(n, V), 0.);
-      float fres = .02 + .98 * pow(clamp(1. - ndv, 0., 1.), 5.); // nie pow() mit negativer Basis: ergibt NaN, das Leuchten macht daraus einen Blitz
+      float fres = .035 + .965 * pow(clamp(1. - ndv, 0., 1.), 5.); // nie pow() mit negativer Basis: ergibt NaN, das Leuchten macht daraus einen Blitz
       vec3 R = reflect(-V, n); R.y = abs(R.y);
       vec3 skyc = mix(uHorizon * .9, uZenith, pow(clamp(R.y, 0., 1.), .45));
       skyc += uSunCol * pow(max(dot(R, uSun), 0.), 12.) * .25;
       float h = clamp(vH * 1.25 + .5, 0., 1.1);
       // Licht scheint durch die Wellenkämme
       float sss = pow(max(dot(V, -uSun) * .5 + .5, 0.), 3.) * smoothstep(.45, 1., h);
-      vec3 water = mix(uDeep, uShallow, h * .55 + .1) + uSss * sss * .55;
+      // Mehr Volumen: dunkle Wellentäler und durchscheinende türkise Kämme,
+      // nicht einfach eine flache blaue Fläche.
+      float crest = smoothstep(.17, .87, h);
+      float diffuse = max(dot(n, uSun), 0.);
+      vec3 water = mix(uDeep * .72, uShallow, crest * .82 + .05);
+      water *= .88 + diffuse * .28;
+      water += uSss * sss * .37;
       // Flachwasser um die Inseln: türkis, zum Strand hin hell und sandig
       float dI = 99.;
       for (int i = 0; i < 12; i++) { vec4 is = uIsl[i]; if (is.z > 0.) dI = min(dI, length(xz - is.xy) - is.z); }
@@ -228,10 +239,14 @@ const waterMat = new THREE.ShaderMaterial({
       float lagoon = 1. - smoothstep(0., 14., dI), sandy = 1. - smoothstep(0., 3.5, dI);
       water = mix(water, uLagoon * (.85 + h * .25), lagoon * .85);
       water = mix(water, uSand, sandy * .7);
-      vec3 col = mix(water, skyc, fres * .7 * (1. - lagoon * .4));
+      // Breite organische Lichtbänder im Flachwasser, sanft mit der Tiefe auslaufend.
+      float caustic = abs(sin(xz.x*.58 + xz.y*.46 + uTime*.6 + noise(xz*.3)*2.1)
+                         * sin(xz.y*.94 - xz.x*.42 - uTime*.4));
+      water += uLagoon * pow(caustic, 5.) * .13 * lagoon * near;
+      vec3 col = mix(water, skyc, fres * .78 * (1. - lagoon * .5));
       // breiter, weicher Sonnenglanz (keine Glitzerpunkte)
       float sp = max(dot(R, uSun), 0.);
-      col += uSunCol * (pow(sp, 300.) * .9 + pow(sp, 40.) * .05) * uSpec;
+      col += uSunCol * (pow(sp, 180.) * .82 + pow(sp, 28.) * .13) * uSpec;
       // helle Wellenkämme: Licht fällt auf die Vorderseite
       col += uShallow * smoothstep(.55, 1.05, h) * .18 * (1. - lagoon);
       #ifndef LOWQ
@@ -239,7 +254,7 @@ const waterMat = new THREE.ShaderMaterial({
       float gd = length(vWorld.xz - uCam.xz), gmask = (1. - smoothstep(25., 140., gd)) * smoothstep(3., 9., gd);
       vec2 gc = xz * 1.6 + vec2(0., uTime * .6); vec2 gi = floor(gc), gf = fract(gc) - .5;
       float gr = hash(gi), tw = pow(max(sin(uTime * (3. + gr * 5.) + gr * 40.), 0.), 6.);
-      float star = smoothstep(.09, 0., length(gf - (vec2(hash(gi + 3.1), hash(gi + 7.7)) - .5) * .6)) * step(.6, gr);
+      float star = (1. - smoothstep(0., .09, length(gf - (vec2(hash(gi + 3.1), hash(gi + 7.7)) - .5) * .6))) * step(.6, gr);
       col += uSunCol * star * tw * gmask * pow(max(dot(R, uSun), 0.), 3.) * 2.2 * uSpec;
       #endif
       // Schaum auf hohen Kämmen
@@ -249,13 +264,20 @@ const waterMat = new THREE.ShaderMaterial({
       float fn = noise(xz * .9 + uTime * .2) * .6 + noise(xz * 2.3 - uTime * .3) * .4;
       float lace = noise(xz * 2.2 + vec2(uTime * .3, 0.)) * .6 + noise(xz * 4.7 - vec2(0., uTime * .4)) * .4;
       #endif
-      float foam = smoothstep(.9, 1.06, h + fn * .16) * smoothstep(.42, .78, lace) * near;
-      col = mix(col, vec3(.9, .97, 1.), foam * .42);
+      float foam = smoothstep(.82, 1.03, h + fn * .15) * smoothstep(.38, .77, lace) * near;
+      col = mix(col, mix(uHorizon, vec3(.93, .99, 1.), .72), foam * .58);
       // Brandung: Schaumsaum am Strand, läuft in Wellen an
       float far = 1. - smoothstep(150., 420., length(vWorld.xz - uCam.xz));
       float surf = sin(dI * 2.4 - uTime * 1.8 + noise(xz * .4) * 3.) * .5 + .5;
       float shore = (1. - smoothstep(.15, 1.3 + surf * .9, dI + noise(xz * 1.6 + uTime * .3) * .5)) * step(-1.5, dI);
-      col = mix(col, vec3(.96, .99, 1.), shore * .85 * far);
+      float wash = (1. - smoothstep(.07,.22,abs(sin(dI*1.1-uTime*1.15+noise(xz*.32)*1.25))))
+                 * smoothstep(.7,1.8,dI) * (1. - smoothstep(2.4,6.0,dI));
+      col = mix(col, mix(uHorizon, vec3(.97,.99,1.), .8), clamp((shore*.78+wash*.27)*far,0.,1.));
+      // Eingefärbter Kontaktschatten direkt auf der bewegten Wasseroberfläche.
+      vec2 b = xz - uWake.xy;
+      b.x += b.y * uWake.w * .18;
+      float contact = exp(-dot(b*vec2(1.75,.9), b*vec2(1.75,.9))*1.6);
+      col = mix(col, col * .52 + uDeep*.12, contact*uWake.z*.58);
       // Dunst zum Horizont
       float dist = length(vWorld.xz - uCam.xz);
       col = mix(col, uHorizon, smoothstep(60., 560., dist) * .92);
@@ -406,11 +428,6 @@ const player = new THREE.Group(); // folgt Position + Wellenneigung
 player.add(board, surfer.root);
 scene.add(player);
 
-// weicher Schatten unter dem Surfer
-const blobTex = (() => { const [c, x] = hiCanvas(128, 128); const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(0,20,40,.55)'); g.addColorStop(1, 'rgba(0,20,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
-const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.6), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, depthTest: false }));
-blob.rotation.x = -Math.PI / 2; blob.renderOrder = 2; scene.add(blob);
-
 /* =========================================================================
    Posen (die eigentliche Haltung rechnet surfer.js)
    ========================================================================= */
@@ -532,15 +549,15 @@ function updateMountains() {
 
 // Bojenleinen am Rand des Spielbereichs
 const BUOY_N = 70;
-const buoys = new THREE.InstancedMesh(new THREE.SphereGeometry(0.15, 16, 10).scale(1, 0.72, 1.25), toon('#ffffff'), BUOY_N * 2);
+const buoys = new THREE.InstancedMesh(new THREE.SphereGeometry(0.135, 16, 10).scale(1, 0.75, 1.25), toon('#ffffff'), BUOY_N * 2);
 buoys.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(BUOY_N * 2 * 3), 3);
-{ const cR = new THREE.Color('#ff4a3a'), cW = new THREE.Color('#ffffff'); for (let i = 0; i < BUOY_N * 2; i++) buoys.setColorAt(i, (i >> 1) % 2 ? cR : cW); }
+{ const cR = new THREE.Color('#fa9b51'), cW = new THREE.Color('#d6f0dc'); for (let i = 0; i < BUOY_N * 2; i++) buoys.setColorAt(i, (i >> 1) % 2 ? cR : cW); }
 buoys.frustumCulled = false; scene.add(buoys);
 // Leine zwischen den Bojen, hängt leicht durch
 const ROPE_SUB = 3, ropePos = new Float32Array(2 * ((BUOY_N - 1) * ROPE_SUB + 1) * 3), ropeGeo = new THREE.BufferGeometry();
 ropeGeo.setAttribute('position', new THREE.BufferAttribute(ropePos, 3).setUsage(THREE.DynamicDrawUsage));
 { const idx = [], n = (BUOY_N - 1) * ROPE_SUB + 1; for (let sd = 0; sd < 2; sd++) for (let i = 0; i < n - 1; i++) idx.push(sd * n + i, sd * n + i + 1); ropeGeo.setIndex(idx); }
-const rope = new THREE.LineSegments(ropeGeo, new THREE.LineBasicMaterial({ color: '#f4e2b8', transparent: true, opacity: 0.85 })); rope.frustumCulled = false; scene.add(rope);
+const rope = new THREE.LineSegments(ropeGeo, new THREE.LineBasicMaterial({ color: '#b7dfd8', transparent: true, opacity: 0.38 })); rope.frustumCulled = false; scene.add(rope);
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3();
 function updateBuoys() {
   const z0 = Math.floor(P.z / 2.5) * 2.5 + 8;
@@ -785,10 +802,10 @@ const fallMat = new THREE.ShaderMaterial({
     float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
     void main(){
-      float edge = smoothstep(0., .2, vUv.x) * smoothstep(1., .8, vUv.x);
+      float edge = smoothstep(0., .2, vUv.x) * (1. - smoothstep(.8, 1., vUv.x));
       float s = n(vec2(vUv.x * 7., vUv.y * .5 + uTime * 2.4)) * .6 + n(vec2(vUv.x * 19., vUv.y * 1.3 + uTime * 3.3)) * .4;
       vec3 c = mix(vec3(.5, .86, .88), vec3(1.), smoothstep(.35, .72, s));
-      float foot = smoothstep(2.5, 0., vUv.y);
+      float foot = (1. - smoothstep(0., 2.5, vUv.y));
       c = mix(c, vec3(1.), foot);
       gl_FragColor = vec4(c, edge * (.62 + .38 * s) * (.85 + foot * .15));
       #include <tonemapping_fragment>
@@ -1199,7 +1216,7 @@ const partMat = new THREE.ShaderMaterial({
       // dicht vor der Kamera ausblenden und Größe begrenzen – sonst blitzen riesige Flecken übers Bild
       vC.a *= smoothstep(1.2, 3., z);
       gl_PointSize = min(size * uScale / z, uScale * .06); gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `varying vec4 vC; void main(){ vec2 d = gl_PointCoord - .5; float r = length(d); float a = exp(-r * r * 14.) * smoothstep(.5, .38, r); vec3 c = vC.rgb * (.88 + .12 * smoothstep(.5, 0., length(d - vec2(.1, .1)))) + (1. - smoothstep(0., .3, length(d + vec2(.13, .13)))) * .3; gl_FragColor = vec4(c, a * vC.a);
+  fragmentShader: `varying vec4 vC; void main(){ vec2 d = gl_PointCoord - .5; float r = length(d); float a = exp(-r * r * 14.) * (1. - smoothstep(.38, .5, r)); vec3 c = vC.rgb * (.88 + .12 * (1. - smoothstep(0., .5, length(d - vec2(.1, .1))))) + (1. - smoothstep(0., .3, length(d + vec2(.13, .13)))) * .3; gl_FragColor = vec4(c, a * vC.a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }`,
@@ -1246,6 +1263,7 @@ const windLines = new THREE.LineSegments(windGeo, windMat); windLines.frustumCul
 function placeWind(w, z) { const a = rand(TAU), r = rand(2.2, 7); w.x = Math.cos(a) * r * 1.3; w.y = 1.8 + Math.sin(a) * r * 0.55; w.z = z; w.a = rand(0.25, 0.7); w.l = rand(0.6, 1.4); }
 for (let i = 0; i < WIND_N; i++) { const w = {}; placeWind(w, rand(-40, 6)); winds.push(w); }
 function updateWind(dt) {
+  if (REDUCED.matches) { windLines.visible = false; windMat.uniforms.uO.value = 0; return; }
   const k = state === 'play' ? clamp((P.speed - 15) / 13, 0, 1) : 0, flyK = pw.kite > 0 && state === 'play' ? 1 : 0;
   windMat.uniforms.uO.value = damp(windMat.uniforms.uO.value, Math.max(k, flyK) * (tier === 0 ? 0.3 : 0.45), 3, dt);
   windLines.visible = windMat.uniforms.uO.value > 0.01; if (!windLines.visible) return;
@@ -1270,8 +1288,11 @@ const wakeMat = new THREE.ShaderMaterial({
   vertexShader: `attribute float alpha; varying float vA; varying vec2 vUv; void main(){ vA = alpha; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
   fragmentShader: `varying float vA; varying vec2 vUv; float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-    void main(){ float edge = smoothstep(0., .35, vUv.x) * smoothstep(1., .55, vUv.x); float f = n(vec2(vUv.x * 4., vUv.y * 1.3)) * .6 + n(vec2(vUv.x * 9., vUv.y * 3.1)) * .4;
-      float a = vA * edge * smoothstep(.25, .6, f + vA * .25); gl_FragColor = vec4(vec3(.95, .99, 1.), a * .9);
+    void main(){ float edge = smoothstep(0., .35, vUv.x) * (1. - smoothstep(.55, 1., vUv.x)); float f = n(vec2(vUv.x * 4., vUv.y * 1.3)) * .6 + n(vec2(vUv.x * 9., vUv.y * 3.1)) * .4;
+      float core = smoothstep(.34,.7,f+vA*.28);
+      float bubbles = 1. - smoothstep(.10,.29,abs(sin(vUv.y*5.7+f*2.7)));
+      float alpha = vA * edge * mix(.35,1.,core) * (.66+bubbles*.34);
+      gl_FragColor = vec4(mix(vec3(.51,.87,.91),vec3(.98,1.,1.),core), alpha * .9);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -1292,11 +1313,11 @@ function updateWake() {
     const sd = s ? 1 : -1;
     for (let i = 0; i <= WAKE_SEG; i++) {
       const d = i / WAKE_SEG * 18, z = P.z + 0.65 + d, w = trailAt(z), o = (s * (WAKE_SEG + 1) + i) * 2;
-      const off = 0.22 + d * 0.32, hw = 0.12 + d * 0.06, cx = (w ? w.x : P.x) + sd * off;
+      const off = 0.20 + d * 0.23, hw = 0.18 + d * 0.055, cx = (w ? w.x : P.x) + sd * off;
       for (let e = 0; e < 2; e++) {
-        const x = cx + (e ? 1 : -1) * hw, y = waveH(x, z, 3) + 0.04;
+        const x = cx + (e ? 1 : -1) * hw, y = waveH(x, z, 5) + 0.075;
         wPos[(o + e) * 3] = x; wPos[(o + e) * 3 + 1] = y; wPos[(o + e) * 3 + 2] = z;
-        wA[o + e] = w && !w.air ? (1 - d / 18) * smooth01(d / 0.6) : 0;
+        wA[o + e] = w && !w.air ? Math.pow(1 - d / 18, 1.25) * smooth01(d / 0.5) : 0;
         wU[(o + e) * 2] = e; wU[(o + e) * 2 + 1] = (z) * 0.35;
       }
     }
@@ -1473,7 +1494,8 @@ const dayText = day => `vom ${+day.slice(8)}.${+day.slice(5, 7)}.`;
 function reset() {
   for (const o of obstacles) scene.remove(o.mesh, o.foam); obstacles.length = 0; coins.length = 0;
   for (const u of pickups) scene.remove(u.g); pickups.length = 0; pw.magnet = pw.shield = pw.kite = pw.grace = 0;
-  Object.assign(P, { lane: 0, x: 0, fromX: 0, toX: 0, laneT: 1, y: 0, vy: 0, air: false, airT: 0, speed: 14, lean: 0, landT: 0, alive: true, trick: null, trickT: 0, tricks: 0, duck: 0, duckBuf: false, jumpBuf: 0, bump: 0 });
+  Object.assign(P, { lane: 0, x: 0, fromX: 0, toX: 0, laneT: 1, y: 0, vy: 0, air: false, airT: 0, speed: 14, lean: 0, landT: 0, alive: true, trick: null, trickT: 0, tricks: 0, duck: 0, duckBuf: false, jumpBuf: 0, bump: 0, px: 0 });
+  trail.length = 0; partCount = 0; sprayCredit = 0;
   kiteEndZ = null; runCoins = 0; banked = 0; combo = 0; result = null; unlockedNow = false; clearFlyers(); startZ = P.z; recordShown = false; $('coins').textContent = '0';
   currentRunGoal = 0; updateRunGoal(0); clearHazardHint();
   surfer.root.rotation.set(0, 0, 0); surfer.root.position.set(0, 0, 0); board.rotation.set(0, 0, 0); board.position.set(0, 0, 0);
@@ -1516,8 +1538,8 @@ function start() {
   track = Track.createTrack({ seed, map: MAP, intro: !course && (practice || !introDone) }); kiteRnd = Track.mulberry(seed + 1); practice = false;
   state = 'play'; camBlendT = first ? 0 : 1; $('start').hidden = true; $('over').hidden = true; $('hud').hidden = false; canvas.focus(); Sound.init(); Sound.fx.start();
 }
-function moveLane(d) { if (state !== 'play' || !P.alive) return; const nl = clamp(P.lane + d, -1, 1); if (nl === P.lane) { P.bump = 0.18 * d; return; } P.lane = nl; P.fromX = P.x; P.toX = nl * LANE_W; P.laneT = 0; Sound.fx.swish();
-  for (let i = 0; i < 18; i++) addPart(P.x - d * 0.2, P.y + 0.1, P.z + rand(-0.4, 0.6), -d * rand(2, 5), rand(1.5, 4), rand(-1, 1) - P.speed * 0.6, rand(0.3, 0.55), rand(0.08, 0.16), '#ffffff'); }
+function moveLane(d) { if (state !== 'play' || !P.alive) return; const nl = clamp(P.lane + d, -1, 1); if (nl === P.lane) { if (P.laneT >= 1) P.bump = 0.18 * d; return; } P.bump = 0; P.lane = nl; P.fromX = P.x; P.toX = nl * LANE_W; P.laneT = 0; Sound.fx.swish();
+  for (let i = 0; i < (P.air ? 0 : 14); i++) addPart(P.x - d * 0.2, P.y + 0.1, P.z + rand(-0.4, 0.6), -d * rand(2, 5), rand(1.5, 4), rand(-1, 1) - P.speed * 0.6, rand(0.3, 0.55), rand(0.08, 0.16), '#ffffff'); }
 const SPAWN_AHEAD = 150;
 function duck() {
   if (state !== 'play' || !P.alive) return;
@@ -1556,6 +1578,7 @@ function land() { if (state === 'play') landTricks(); P.air = false; P.vy = 0; P
   for (let i = 0; i < 30; i++) { const a = rand(TAU); addPart(P.x + Math.cos(a) * 0.5, P.y + 0.05, P.z + Math.sin(a) * 0.9, Math.cos(a) * rand(1, 3.5), rand(1.5, 4), Math.sin(a) * rand(1, 3) - P.speed * 0.6, rand(0.3, 0.6), rand(0.09, 0.18), '#ffffff'); }
   if (P.jumpBuf > 0 && state === 'play') { P.jumpBuf = 0; jump(); return; }
   if (P.duckBuf) { P.duckBuf = false; P.duck = DUCK_T * 0.85; Sound.fx.duck(); } }
+let sprayCredit = 0;
 let camKick = 0, camKickV = 0, coinStreak = 0, lastCoinT = -9, camBlendT = 0;
 
 /* ---------- Strecke: track.js liefert die Reihen, hier werden sie aufgebaut ---------- */
@@ -1614,12 +1637,18 @@ function update(dt) {
     P.landT = Math.max(0, P.landT - dt); P.duck = Math.max(downHeld && !P.air && state === 'play' && P.duck > 0 ? 0.2 : 0, P.duck - dt);
     // Gischt an den Kanten des Bretts
     if (!P.air) {
-      const n = Math.floor(rand(2, 4) + P.speed * 0.1);
-      for (let i = 0; i < n; i++) { const sd = Math.random() < 0.5 ? -1 : 1; addPart(P.x + sd * 0.3, P.y + 0.04, P.z + rand(0.1, 0.8), sd * rand(1.2, 3.6) - P.lean * 2.5, rand(1.4, 3.6), rand(-P.speed * 0.15, 0.5), rand(0.3, 0.55), rand(0.05, 0.11), sprayCol()); }
-      // Kurve: Gischtfahne fliegt zur Außenseite hoch
-      const carve = Math.abs(P.lean); if (state === 'play' && carve > 0.18) { const sd = -Math.sign(P.lean), m = Math.floor(carve * 9 * Math.min(partCap / PART_N * 1.5, 1));
-        for (let i = 0; i < m; i++) addPart(P.x + sd * rand(0.2, 0.45), P.y + 0.08, P.z + rand(0.2, 0.9), sd * rand(2.5, 6) * carve, rand(2.5, 5.5) * (0.5 + carve), rand(-P.speed * 0.25, 0.3), rand(0.35, 0.7), rand(0.07, 0.16), i % 3 ? '#ffffff' : '#d8f6ff'); }
-      if (Math.random() < 0.6) { const sd = Math.random() < 0.5 ? -1 : 1; addPart(P.x + sd * 0.4, P.y + 0.15, P.z + rand(0.3, 1), sd * rand(0.5, 1.5), rand(0.5, 1.2), rand(-P.speed * 0.2, 0), rand(0.5, 0.9), rand(0.25, 0.45), '#eafcff', 2); }
+      // Emission pro Sekunde, nicht pro Bild: auch bei 30/120 Hz dieselbe Gischt.
+      const carve = Math.abs(P.lean), rate = (55 + P.speed * 3 + carve * 100) * (tier === 0 ? .68 : 1);
+      sprayCredit += Math.min(dt, .05) * rate;
+      const n = Math.floor(sprayCredit); sprayCredit -= n;
+      for (let i = 0; i < n; i++) {
+        const sd = carve > .18 && rand() < .72 ? -Math.sign(P.lean) : (rand() < .5 ? -1 : 1);
+        const fan = 1 + carve * .65;
+        addPart(P.x + sd * rand(.22,.43), P.y + .07, P.z + rand(.15,.80),
+          sd * rand(.7,2.4) * fan, rand(.7,2.8) * fan, rand(1.2,3.8),
+          rand(.26,.55), rand(.035,.1), sprayCol());
+      }
+    } else { sprayCredit = 0;
     }
     if (play) {
       collide();
@@ -1696,8 +1725,8 @@ function syncScene(dt) {
     la.setXYZ(0, hl.x, hl.y, hl.z); la.setXYZ(1, kite.position.x - 1.5, kite.position.y + 0.2, kite.position.z); la.setXYZ(2, hr.x, hr.y, hr.z); la.setXYZ(3, kite.position.x + 1.5, kite.position.y + 0.2, kite.position.z); la.needsUpdate = true;
   }
   kite.userData.lines.visible = kite.visible;
-  blob.position.set(P.x, waveH(P.x, P.z, 3) + 0.05, P.z + 0.05);
-  const hAir = Math.max(0, P.y - waveH(P.x, P.z, 3)); blob.material.opacity = state === 'crash' ? 0 : clamp(1 - hAir * 0.12, 0.45, 1); blob.scale.setScalar(clamp(1 - hAir * 0.08, 0.6, 1));
+  const hAir = Math.max(0, P.y - waveH(P.x, P.z, 3));
+  waterMat.uniforms.uWake.value.set(P.x, P.z, state === 'crash' ? 0 : clamp(1 - hAir * .45, 0, 1), P.lean);
   // Münzen: drehen sich und wippen leicht; eingesammelte hüpfen hoch, wachsen kurz und verschwinden im Lichtblitz
   let n = 0, nf = 0; coinTime.value = time;
   for (const c of coins) {
@@ -1718,14 +1747,13 @@ function syncScene(dt) {
   updateBuoys(); updateWake(); updateWind(dt);
   // Wasser und ferne Kulisse folgen der Kamera
   water.position.set(Math.round(P.x / 0.5) * 0.5, 0, Math.round(P.z / 0.5) * 0.5);
-  sky.position.copy(camera.position);
-  waterMat.uniforms.uTime.value = time; skyMat.uniforms.uTime.value = time; waterMat.uniforms.uCam.value.copy(camera.position);
+  waterMat.uniforms.uTime.value = time; skyMat.uniforms.uTime.value = time;
   // Kamera: hinter dem Surfer, federt bei der Landung, weitet sich mit Tempo
   camKickV += (-170 * camKick - 15 * camKickV) * Math.min(dt, 1 / 30); camKick += camKickV * Math.min(dt, 1 / 30);
   // hoch und weiter hinten, Blick weit nach vorn: alle drei Spuren und kommende Hindernisse gut sichtbar.
   // Hochformat (Handy): noch höher, weiter weg und breiter, damit die äußeren Spuren im Bild bleiben
   const ka = clamp((camera.aspect - 0.5) / 0.8, 0, 1);
-  const back = lerp(8.2, 6.4, ka), up = lerp(5.6, 4.6, ka), follow = lerp(0.3, 0.45, ka), ahead = lerp(11, 9, ka);
+  const back = lerp(8.6, 6.5, ka), up = lerp(5.7, 4.35, ka), follow = lerp(0.3, 0.45, ka), ahead = lerp(11, 9, ka);
   const flying = pw.kite > 0 && state === 'play', tx = state === 'crash' ? P.x : P.x * follow, ty = flying ? P.y + 2.4 + camKick : (state === 'crash' ? P.y : Math.max(P.y, 0)) * 0.3 + up + camKick, tz = P.z + back;
   camState.pos.x = damp(camState.pos.x, tx, 7, dt); camState.pos.y = damp(camState.pos.y, ty, 5, dt); camState.zOff = damp(camState.zOff || 0, flying ? 1.5 : 0, 3, dt); camState.pos.z = tz + camState.zOff;
   camState.look.set(camState.pos.x * 0.5 + P.x * 0.25, flying ? P.y + 0.2 : (state === 'crash' ? P.y : Math.max(P.y, 0)) * 0.25 + 0.3, P.z - ahead);
@@ -1733,19 +1761,22 @@ function syncScene(dt) {
   // Startbildschirm: Kamera kreist langsam um den Surfer, beim Start weicher Übergang in die Verfolgerkamera
   if (state === 'ready' || camBlendT < 1) {
     if (state !== 'ready') camBlendT = Math.min(1, camBlendT + dt / 1.3);
-    const e = state === 'ready' ? 0 : smooth01(camBlendT), a = time * 0.16 + 0.5, R = camera.aspect < 0.8 ? 7.5 : 6.2;
+    const e = state === 'ready' ? 0 : smooth01(camBlendT), a = REDUCED.matches ? .6 : .6 + Math.sin(time*.12)*.38, R = camera.aspect < .8 ? 7.8 : 6.5;
     _v3.set(P.x + Math.sin(a) * R, P.y + 2.3, P.z + Math.cos(a) * R);
     camera.position.lerpVectors(_v3, camState.pos, e);
-    camState.look.lerpVectors(_v2.set(P.x, P.y + (camera.aspect < 0.8 ? 3.6 : 3.1), P.z), camState.look, e);
+    // Querformat: Platz links für das Menü, Surfer rechts im echten Panorama.
+    const menuOffset = camera.aspect > 1.25 ? -1.65 : 0;
+    camState.look.lerpVectors(_v2.set(P.x + menuOffset, P.y + (camera.aspect < .8 ? 2.15 : 1.5), P.z - 1.4), camState.look, e);
   }
-  if (shake > 0) { camera.position.x += (Math.sin(time * 61) + Math.sin(time * 37)) * shake * 0.08; camera.position.y += (Math.sin(time * 53) + Math.sin(time * 29)) * shake * 0.08; }
+  if (shake > 0 && !REDUCED.matches) { camera.position.x += (Math.sin(time * 61) + Math.sin(time * 37)) * shake * 0.08; camera.position.y += (Math.sin(time * 53) + Math.sin(time * 29)) * shake * 0.08; }
   camera.lookAt(camState.look);
-  camState.roll = damp(camState.roll || 0, state === 'play' ? -P.lean * 0.05 : 0, 6, dt); camera.rotateZ(camState.roll);
+  camState.roll = damp(camState.roll || 0, state === 'play' && !REDUCED.matches ? -P.lean * 0.065 : 0, 6, dt); camera.rotateZ(camState.roll);
   if (window.surf3d && surf3d.camOverride) { const o = surf3d.camOverride, l = surf3d.lookOverride; camera.position.set(P.x + o[0], P.y + o[1], P.z + o[2]);
     if (surf3d.lookAtGull) camera.lookAt(gulls[0].m.position); else if (l) camera.lookAt(P.x + l[0], l[1], P.z + l[2]); else camera.lookAt(P.x, P.y + 1.0, P.z); }
-  const fovT = lerp(76, 58, ka) + clamp((P.speed - 14) / 16, 0, 1) * 6;
+  const fovT = lerp(76, 58, ka) + (REDUCED.matches ? 0 : clamp((P.speed - 14) / 16, 0, 1) * 7);
   camState.fov = damp(camState.fov || fovT, fovT, 2, dt);
   if (Math.abs(camera.fov - camState.fov) > 0.01) { camera.fov = camState.fov; camera.updateProjectionMatrix(); }
+  sky.position.copy(camera.position); waterMat.uniforms.uCam.value.copy(camera.position);
   sun.target.position.copy(player.position); sun.position.copy(player.position).addScaledVector(SUN_DIR, 60);
   fill.target.position.copy(player.position); fill.position.copy(player.position).add(_v1.set(-4, 6, 12));
 }
@@ -1867,9 +1898,6 @@ sndBtn.addEventListener('click', e => { e.stopPropagation(); Sound.toggle(); syn
 const wakeAudio = () => { Sound.init(); removeEventListener('pointerdown', wakeAudio); removeEventListener('keydown', wakeAudio); };
 addEventListener('pointerdown', wakeAudio); addEventListener('keydown', wakeAudio);
 $('again').addEventListener('click', start);
-// Wechsel zur 2D-Version merken, damit die Web-App beim nächsten Start dort weitermacht
-document.querySelectorAll('a.to2d').forEach(a => { if (SurfSave.TEST) a.href += '?test'; a.addEventListener('click', () => { try { localStorage.setItem('surfersSurf.mode', '2d'); } catch (e) {} }); });
-
 // Shader und Texturen aller Hindernisse schon jetzt vorbereiten – sonst hakt es, wenn ein Boot oder Steg zum ersten Mal auftaucht
 function warmUp() {
   const tmp = new THREE.Scene();
